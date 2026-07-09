@@ -12,6 +12,7 @@ const transactionSchema = z.object({
   date: z.string().transform((str) => new Date(str)),
   categoryId: z.string().optional(),
 })
+export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
   const userId = await getCurrentUserId()
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
     const transactions = await prisma.transaction.findMany({
       where: {
         userId,
-        date: { gte: new Date(year, month - 1, 1), lt: new Date(year, month, 1) },
+        date: { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) },
         ...(categoryId ? { categoryId } : {})
       },
       include: { category: true },

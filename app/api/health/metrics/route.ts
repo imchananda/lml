@@ -11,6 +11,7 @@ const metricSchema = z.object({
   muscleMassKg: z.number().min(0).max(200).nullable().optional(),
   note: z.string().nullable().optional()
 })
+export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
   const userId = await getCurrentUserId()
@@ -92,6 +93,34 @@ export async function POST(req: NextRequest) {
           }
         })
       }
+    }
+
+    // Sync with active health goals
+    try {
+      const activeGoals = await prisma.healthGoal.findMany({
+        where: { userId, status: "IN_PROGRESS" }
+      })
+
+      for (const goal of activeGoals) {
+        let newValue: number | null = null
+
+        if (goal.type === "WEIGHT_LOSS" || goal.type === "WEIGHT_GAIN" || goal.type === "MAINTAIN") {
+          newValue = parsed.weightKg
+        } else if (goal.type === "BODY_FAT_REDUCTION" && parsed.bodyFatPct !== null && parsed.bodyFatPct !== undefined) {
+          newValue = parsed.bodyFatPct
+        } else if (goal.type === "MUSCLE_GAIN" && parsed.muscleMassKg !== null && parsed.muscleMassKg !== undefined) {
+          newValue = parsed.muscleMassKg
+        }
+
+        if (newValue !== null) {
+          await prisma.healthGoal.update({
+            where: { id: goal.id },
+            data: { currentValue: newValue }
+          })
+        }
+      }
+    } catch (err) {
+      console.error("Failed to sync weight metric with active goals:", err)
     }
 
     return NextResponse.json(result)

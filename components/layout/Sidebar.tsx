@@ -32,7 +32,6 @@ const financeRoutes = [
   { label: "Dashboard", icon: LayoutDashboard, href: "/finance" },
   { label: "Transactions", icon: Receipt, href: "/finance/transactions" },
   { label: "Budget", icon: Wallet, href: "/finance/budget" },
-  { label: "Debt", icon: CreditCard, href: "/finance/debt" },
   { label: "Credit Bureau", icon: ShieldCheck, href: "/finance/credit-bureau" },
   { label: "Savings", icon: PiggyBank, href: "/finance/savings" },
   { label: "Investments", icon: TrendingUp, href: "/finance/investments" },

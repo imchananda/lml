@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { getCurrentUserId } from "@/lib/auth-helper"
 import { calculateBMI, calculateBMR, calculateTDEE, calculateAge, calculateWaistToHipRatio, calculateHealthyWeightLossMacros } from "@/lib/calculators/health"
+export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const userId = await getCurrentUserId()
@@ -135,9 +136,18 @@ export async function GET() {
 
     // Weight progress calculations
     let weightProgressPct = 0
+    let currentGoalValue = activeGoal?.currentValue ?? 0
     if (activeGoal) {
+      if (latestMetric && (activeGoal.type === "WEIGHT_LOSS" || activeGoal.type === "WEIGHT_GAIN" || activeGoal.type === "MAINTAIN")) {
+        currentGoalValue = latestMetric.weightKg
+      } else if (latestMetric && activeGoal.type === "BODY_FAT_REDUCTION" && latestMetric.bodyFatPct !== null) {
+        currentGoalValue = latestMetric.bodyFatPct
+      } else if (latestMetric && activeGoal.type === "MUSCLE_GAIN" && latestMetric.muscleMassKg !== null) {
+        currentGoalValue = latestMetric.muscleMassKg
+      }
+
       const diffTotal = Math.abs(activeGoal.startValue - activeGoal.targetValue)
-      const diffCurrent = Math.abs(activeGoal.currentValue - activeGoal.targetValue)
+      const diffCurrent = Math.abs(currentGoalValue - activeGoal.targetValue)
       if (diffTotal > 0) {
         weightProgressPct = Math.min(100, Math.round(((diffTotal - diffCurrent) / diffTotal) * 100))
         if (weightProgressPct < 0) weightProgressPct = 0
@@ -208,7 +218,7 @@ export async function GET() {
         type: activeGoal.type,
         start: activeGoal.startValue,
         target: activeGoal.targetValue,
-        current: activeGoal.currentValue,
+        current: currentGoalValue,
         progressPct: weightProgressPct,
         deadline: activeGoal.deadline
       } : null

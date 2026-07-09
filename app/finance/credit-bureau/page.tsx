@@ -2,13 +2,16 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { ShieldCheck, Plus, Loader2, Pencil, Trash2, AlertTriangle, Building2, Clock, Activity } from "lucide-react"
+import { ShieldCheck, Plus, Loader2, Pencil, Trash2, AlertTriangle, Building2, Clock, Activity, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { CreditBureauForm } from "@/components/forms/CreditBureauForm"
 import { CreditScoreForm } from "@/components/forms/CreditScoreForm"
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { toast } from "sonner"
 
 type CreditBureauItem = {
   id: string; accountName: string; accountType: string; lender: string
@@ -46,6 +49,56 @@ export default function CreditBureauPage() {
   const [open, setOpen] = useState(false)
   const [scoreOpen, setScoreOpen] = useState(false)
   const [editItem, setEditItem] = useState<CreditBureauItem | null>(null)
+  const [updateBalanceItem, setUpdateBalanceItem] = useState<CreditBureauItem | null>(null)
+  const [newBalance, setNewBalance] = useState<number | string>("")
+  const [newReportDate, setNewReportDate] = useState<string>("")
+  const [newMonthlyPayment, setNewMonthlyPayment] = useState<number | string>("")
+  const [newStatus, setNewStatus] = useState<string>("NORMAL")
+  const [newInquiryDate, setNewInquiryDate] = useState<string>("")
+
+  useEffect(() => {
+    if (updateBalanceItem) {
+      setNewBalance(updateBalanceItem.outstandingBalance)
+      setNewReportDate(new Date().toISOString().split('T')[0])
+      setNewMonthlyPayment(updateBalanceItem.monthlyPayment)
+      setNewStatus(updateBalanceItem.status)
+      setNewInquiryDate(new Date().toISOString().split('T')[0])
+    }
+  }, [updateBalanceItem])
+
+  const handleUpdateBalance = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!updateBalanceItem) return
+    setLoading(true)
+    try {
+      const res = await fetch("/api/finance/credit-bureau", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: updateBalanceItem.id,
+          accountName: updateBalanceItem.accountName,
+          accountType: updateBalanceItem.accountType,
+          lender: updateBalanceItem.lender,
+          creditLimit: updateBalanceItem.creditLimit,
+          outstandingBalance: Number(newBalance),
+          monthlyPayment: Number(newMonthlyPayment) || 0,
+          status: newStatus,
+          reportDate: newReportDate,
+          inquiryDate: newInquiryDate || null,
+          accountOpenDate: updateBalanceItem.accountOpenDate,
+          notes: updateBalanceItem.notes,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      toast.success(`อัปเดตยอดคงค้างของ ${updateBalanceItem.accountName} เรียบร้อยแล้ว`)
+      setUpdateBalanceItem(null)
+      fetchData()
+    } catch {
+      toast.error("ไม่สามารถอัปเดตยอดคงค้างได้")
+    } finally {
+      setLoading(false)
+    }
+  }
   
   const [items, setItems] = useState<CreditBureauItem[]>([])
   const [creditScore, setCreditScore] = useState<number | null>(null)
@@ -612,6 +665,9 @@ export default function CreditBureauPage() {
                           )}
                         </div>
                         <div className="flex gap-2">
+                          <Button variant="default" size="sm" onClick={() => setUpdateBalanceItem(item)} className="gap-1 bg-gradient-to-r from-emerald-500 to-teal-600 text-white hover:opacity-90">
+                            <RefreshCw className="h-3.5 w-3.5" /> อัปเดตยอด
+                          </Button>
                           <Button variant="outline" size="sm" onClick={() => setEditItem(item)} className="gap-1 border-violet-500/30 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950">
                             <Pencil className="h-3.5 w-3.5" /> แก้ไข
                           </Button>
@@ -637,6 +693,87 @@ export default function CreditBureauPage() {
             <DialogDescription>อัปเดตข้อมูลจากรายงาน NCB</DialogDescription>
           </DialogHeader>
           {editItem && <CreditBureauForm initialData={editItem} onSuccess={() => { setEditItem(null); fetchData() }} />}
+        </DialogContent>
+      </Dialog>
+
+      {/* Update Balance Dialog */}
+      <Dialog open={!!updateBalanceItem} onOpenChange={(val) => !val && setUpdateBalanceItem(null)}>
+        <DialogContent className="sm:max-w-[480px] glass-card border-white/10">
+          <DialogHeader>
+            <DialogTitle>อัปเดตยอดคงค้างเครดิตบูโร</DialogTitle>
+            <DialogDescription>
+              บันทึกยอดหนี้คงค้างใหม่สำหรับบัญชี: <span className="font-bold text-violet-600 dark:text-violet-400">{updateBalanceItem?.accountName}</span>
+            </DialogDescription>
+          </DialogHeader>
+          {updateBalanceItem && (
+            <form onSubmit={handleUpdateBalance} className="space-y-4 pt-4">
+              <div className="space-y-2">
+                <Label>ยอดคงค้างใหม่ / New Outstanding (฿)</Label>
+                <Input
+                  type="number"
+                  required
+                  value={newBalance}
+                  onChange={(e) => setNewBalance(e.target.value)}
+                  placeholder="e.g. 50000"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>ยอดผ่อนชำระใหม่ / New Monthly Payment (฿)</Label>
+                <Input
+                  type="number"
+                  value={newMonthlyPayment}
+                  onChange={(e) => setNewMonthlyPayment(e.target.value)}
+                  placeholder="e.g. 3000"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>สถานะบัญชี / Account Status</Label>
+                <Select value={newStatus} onValueChange={(v) => setNewStatus(v || "NORMAL")}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NORMAL">ปกติ</SelectItem>
+                    <SelectItem value="DELINQUENT">ค้างชำระ</SelectItem>
+                    <SelectItem value="CLOSED">ปิดแล้ว</SelectItem>
+                    <SelectItem value="WRITTEN_OFF">ตัดหนี้สูญ</SelectItem>
+                    <SelectItem value="RESTRUCTURED">ปรับโครงสร้าง</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>วันที่รายงาน / Report Date</Label>
+                  <Input
+                    type="date"
+                    required
+                    value={newReportDate}
+                    onChange={(e) => setNewReportDate(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>วันที่สืบค้น / Inquiry Date</Label>
+                  <Input
+                    type="date"
+                    value={newInquiryDate}
+                    onChange={(e) => setNewInquiryDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={loading}
+                className="w-full mt-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white h-12 rounded-xl shadow-lg"
+              >
+                {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                บันทึกการอัปเดตยอดคงค้าง
+              </Button>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
     </div>

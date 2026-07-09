@@ -29,8 +29,8 @@ export async function GET(req: Request) {
         userId: session.user.id,
         type: 'INCOME',
         date: {
-          gte: new Date(year, 0, 1),
-          lt: new Date(year + 1, 0, 1)
+          gte: new Date(Date.UTC(year, 0, 1)),
+          lt: new Date(Date.UTC(year + 1, 0, 1))
         }
       }
     })
@@ -53,8 +53,8 @@ export async function GET(req: Request) {
     where: {
       type: 'BUY',
       date: {
-        gte: new Date(year, 0, 1),
-        lt: new Date(year + 1, 0, 1)
+        gte: new Date(Date.UTC(year, 0, 1)),
+        lt: new Date(Date.UTC(year + 1, 0, 1))
       },
       investment: {
         userId: session.user.id

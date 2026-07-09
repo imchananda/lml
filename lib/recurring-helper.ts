@@ -3,8 +3,8 @@ import { prisma } from "./prisma"
 export async function processRecurringTransactions(userId: string) {
   try {
     const now = new Date()
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    const startOfMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1))
+    const endOfMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1))
 
     // Get all active recurring items
     const items = await prisma.recurringItem.findMany({
@@ -24,13 +24,13 @@ export async function processRecurringTransactions(userId: string) {
         })
 
         if (!existingTx) {
-          const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-          const txDay = item.dayOfMonth ? Math.min(item.dayOfMonth, lastDay) : now.getDate()
+          const lastDay = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0)).getUTCDate()
+          const txDay = item.dayOfMonth ? Math.min(item.dayOfMonth, lastDay) : now.getUTCDate()
           // Ensure we don't create future dates if day hasn't arrived?
           // The user specifically requested it to sync immediately "because it's monthly data"
           // So we will create it with the specified day, even if it's in the future of this month
           // This ensures it shows up in the dashboard immediately.
-          const txDate = new Date(now.getFullYear(), now.getMonth(), txDay, 12, 0, 0)
+          const txDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), txDay, 12, 0, 0))
           
           await prisma.transaction.create({
             data: {

@@ -60,21 +60,21 @@ export function HealthGoalCard({ goal }: { goal: HealthGoal | null }) {
       <div className="flex justify-between items-baseline bg-black/10 dark:bg-white/5 p-4 rounded-xl border border-white/10 dark:border-white/5">
         <div>
           <span className="text-[10px] text-muted-foreground uppercase font-semibold">เริ่มต้น</span>
-          <span className="text-base font-bold block">{goal.start} {unit}</span>
+          <span className="text-base font-bold block">{Number(goal.start).toFixed(2)} {unit}</span>
         </div>
         
         <ArrowRight className="h-4 w-4 text-muted-foreground/50 self-center" />
         
         <div>
           <span className="text-[10px] text-muted-foreground uppercase font-semibold">ปัจจุบัน</span>
-          <span className="text-base font-bold block text-amber-500">{goal.current} {unit}</span>
+          <span className="text-base font-bold block text-amber-500">{Number(goal.current).toFixed(2)} {unit}</span>
         </div>
 
         <ArrowRight className="h-4 w-4 text-muted-foreground/50 self-center" />
 
         <div>
           <span className="text-[10px] text-muted-foreground uppercase font-semibold">เป้าหมาย</span>
-          <span className="text-base font-bold block text-emerald-500">{goal.target} {unit}</span>
+          <span className="text-base font-bold block text-emerald-500">{Number(goal.target).toFixed(2)} {unit}</span>
         </div>
       </div>
 

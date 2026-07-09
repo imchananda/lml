@@ -331,7 +331,7 @@ export default function HealthDashboard() {
                 <div className="space-y-3 text-sm">
                   <div className="flex justify-between items-baseline border-b border-white/5 pb-1">
                     <span className="text-muted-foreground">น้ำหนักตัวปัจจุบัน</span>
-                    <span className="font-bold text-foreground">{data.weight.current} กิโลกรัม</span>
+                    <span className="font-bold text-foreground">{data.weight.current ? Number(data.weight.current).toFixed(2) : "—"} กิโลกรัม</span>
                   </div>
                   <div className="flex justify-between items-baseline border-b border-white/5 pb-1">
                     <span className="text-muted-foreground">อัตราการเผาผลาญพื้นฐาน (BMR)</span>
@@ -516,27 +516,27 @@ export default function HealthDashboard() {
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4 text-center">
               <div className="p-3 bg-secondary/30 rounded-xl">
                 <span className="text-xs text-muted-foreground block">รอบอก</span>
-                <span className="text-lg font-extrabold">{data.measurements.chest || "—"} ซม.</span>
+                <span className="text-lg font-extrabold">{data.measurements.chest ? Number(data.measurements.chest).toFixed(2) : "—"} ซม.</span>
               </div>
               <div className="p-3 bg-secondary/30 rounded-xl">
                 <span className="text-xs text-muted-foreground block">รอบเอว</span>
-                <span className="text-lg font-extrabold text-amber-600 dark:text-amber-400">{data.measurements.waist || "—"} ซม.</span>
+                <span className="text-lg font-extrabold text-amber-600 dark:text-amber-400">{data.measurements.waist ? Number(data.measurements.waist).toFixed(2) : "—"} ซม.</span>
               </div>
               <div className="p-3 bg-secondary/30 rounded-xl">
                 <span className="text-xs text-muted-foreground block">รอบสะโพก</span>
-                <span className="text-lg font-extrabold">{data.measurements.hip || "—"} ซม.</span>
+                <span className="text-lg font-extrabold">{data.measurements.hip ? Number(data.measurements.hip).toFixed(2) : "—"} ซม.</span>
               </div>
               <div className="p-3 bg-secondary/30 rounded-xl">
                 <span className="text-xs text-muted-foreground block">รอบก้น</span>
-                <span className="text-lg font-extrabold">{data.measurements.arms || "—"} ซม.</span>
+                <span className="text-lg font-extrabold">{data.measurements.arms ? Number(data.measurements.arms).toFixed(2) : "—"} ซม.</span>
               </div>
               <div className="p-3 bg-secondary/30 rounded-xl">
                 <span className="text-xs text-muted-foreground block">ต้นขา</span>
-                <span className="text-lg font-extrabold">{data.measurements.thighs || "—"} ซม.</span>
+                <span className="text-lg font-extrabold">{data.measurements.thighs ? Number(data.measurements.thighs).toFixed(2) : "—"} ซม.</span>
               </div>
               <div className="p-3 bg-secondary/30 rounded-xl">
                 <span className="text-xs text-muted-foreground block">น่อง</span>
-                <span className="text-lg font-extrabold">{data.measurements.calves || "—"} ซม.</span>
+                <span className="text-lg font-extrabold">{data.measurements.calves ? Number(data.measurements.calves).toFixed(2) : "—"} ซม.</span>
               </div>
               
               {/* Ratio card (Span full mobile, 2 cols on tablet) */}

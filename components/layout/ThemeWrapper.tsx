@@ -3,12 +3,7 @@
 import { usePathname } from "next/navigation"
 import { getActiveModule } from "./ModuleSwitcher"
 import { cn } from "@/lib/utils"
-import dynamic from "next/dynamic"
 
-const AdvisorChat = dynamic(
-  () => import("@/components/ai/AdvisorChat").then(m => m.AdvisorChat),
-  { ssr: false }
-)
 
 export function ThemeWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -50,7 +45,6 @@ export function ThemeWrapper({ children }: { children: React.ReactNode }) {
       {/* Dynamic Background Blurs */}
       <div className={cn("absolute top-0 -left-40 w-96 h-96 rounded-full blur-3xl pointer-events-none transition-all duration-1000 z-0", blur1)} />
       <div className={cn("absolute bottom-0 -right-40 w-96 h-96 rounded-full blur-3xl pointer-events-none transition-all duration-1000 z-0", blur2)} />
-      <AdvisorChat />
     </div>
   )
 }

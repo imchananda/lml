@@ -178,13 +178,13 @@ export default function HealthLogPage() {
                           })}
                         </TableCell>
                         <TableCell className="text-right text-base font-extrabold text-amber-500">
-                          {item.weightKg.toFixed(1)}
+                          {item.weightKg.toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right">
-                          {item.bodyFatPct !== null ? `${item.bodyFatPct.toFixed(1)} %` : "—"}
+                          {item.bodyFatPct !== null ? `${item.bodyFatPct.toFixed(2)} %` : "—"}
                         </TableCell>
                         <TableCell className="text-right">
-                          {item.muscleMassKg !== null ? `${item.muscleMassKg.toFixed(1)} กก.` : "—"}
+                          {item.muscleMassKg !== null ? `${item.muscleMassKg.toFixed(2)} กก.` : "—"}
                         </TableCell>
                         <TableCell className="max-w-[200px] truncate text-muted-foreground text-sm">
                           {item.note || "—"}
@@ -251,18 +251,18 @@ export default function HealthLogPage() {
                             })}
                           </div>
                         </TableCell>
-                        <TableCell className="text-right font-semibold">{item.chestCm ? `${item.chestCm} ซม.` : "—"}</TableCell>
-                        <TableCell className="text-right font-extrabold text-amber-500">{item.waistCm ? `${item.waistCm} ซม.` : "—"}</TableCell>
-                        <TableCell className="text-right font-semibold">{item.hipCm ? `${item.hipCm} ซม.` : "—"}</TableCell>
-                        <TableCell className="text-right">{item.buttCm ? `${item.buttCm} ซม.` : "—"}</TableCell>
+                         <TableCell className="text-right font-semibold">{item.chestCm ? `${Number(item.chestCm).toFixed(2)} ซม.` : "—"}</TableCell>
+                        <TableCell className="text-right font-extrabold text-amber-500">{item.waistCm ? `${Number(item.waistCm).toFixed(2)} ซม.` : "—"}</TableCell>
+                        <TableCell className="text-right font-semibold">{item.hipCm ? `${Number(item.hipCm).toFixed(2)} ซม.` : "—"}</TableCell>
+                        <TableCell className="text-right">{item.buttCm ? `${Number(item.buttCm).toFixed(2)} ซม.` : "—"}</TableCell>
                         <TableCell className="text-right text-xs text-muted-foreground">
-                          {item.leftArmCm || "—"} / {item.rightArmCm || "—"}
+                          {item.leftArmCm !== null && item.leftArmCm !== undefined ? Number(item.leftArmCm).toFixed(2) : "—"} / {item.rightArmCm !== null && item.rightArmCm !== undefined ? Number(item.rightArmCm).toFixed(2) : "—"}
                         </TableCell>
                         <TableCell className="text-right text-xs text-muted-foreground">
-                          {item.leftThighCm || "—"} / {item.rightThighCm || "—"}
+                          {item.leftThighCm !== null && item.leftThighCm !== undefined ? Number(item.leftThighCm).toFixed(2) : "—"} / {item.rightThighCm !== null && item.rightThighCm !== undefined ? Number(item.rightThighCm).toFixed(2) : "—"}
                         </TableCell>
                         <TableCell className="text-right text-xs text-muted-foreground">
-                          {item.leftCalfCm || "—"} / {item.rightCalfCm || "—"}
+                          {item.leftCalfCm !== null && item.leftCalfCm !== undefined ? Number(item.leftCalfCm).toFixed(2) : "—"} / {item.rightCalfCm !== null && item.rightCalfCm !== undefined ? Number(item.rightCalfCm).toFixed(2) : "—"}
                         </TableCell>
                         <TableCell>
                           <div className="flex justify-end gap-1">

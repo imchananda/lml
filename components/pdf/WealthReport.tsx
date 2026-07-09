@@ -142,15 +142,14 @@ function PageFooter({ pageNum, total }: { pageNum: number; total: number }) {
 // ─── Main Document ─────────────────────────────────────────────
 interface WealthReportProps {
   context: any
-  advisorNote: any
 }
 
-export function WealthReportPDF({ context, advisorNote }: WealthReportProps) {
+export function WealthReportPDF({ context }: WealthReportProps) {
   const { financial, health, study, todo } = context
   const { cashflow, portfolio, debt, savings, tax, goals, netWorth } = financial
   const now = new Date()
   const year = now.getFullYear()
-  const totalPages = 5
+  const totalPages = 4
 
   return (
     <Document title={`LiveMyLife Report ${year}`} author="LiveMyLife">
@@ -442,70 +441,6 @@ export function WealthReportPDF({ context, advisorNote }: WealthReportProps) {
         </View>
 
         <PageFooter pageNum={4} total={totalPages} />
-      </Page>
-
-      {/* Page 5: AI Advisor Note */}
-      <Page size="A4" style={S.page}>
-        <Header />
-        <View style={S.divider} />
-
-        <Text style={S.sectionTitle}>บทวิเคราะห์และคำแนะนำแบบองค์รวมโดย AI Advisor</Text>
-        <Text style={{ fontSize: 9, color: "#64748b", marginBottom: 16 }}>
-          วิเคราะห์โดย Gemini AI ประมวลผลจากข้อมูลการใช้ชีวิตและการเงินของคุณ
-        </Text>
-
-        {advisorNote ? (
-          <>
-            {/* Overall Score */}
-            <View style={S.aiCard}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 10 }}>
-                <View style={{
-                  width: 48, height: 48, borderRadius: 10,
-                  backgroundColor: scoreColor[advisorNote.overallScore] || "#64748b",
-                  alignItems: "center", justifyContent: "center",
-                }}>
-                  <Text style={{ fontSize: 24, fontWeight: 700, color: "#fff" }}>
-                    {advisorNote.overallScore || "B"}
-                  </Text>
-                </View>
-                <Text style={[S.aiText, { flex: 1, fontWeight: 700, fontSize: 11 }]}>
-                  {advisorNote.title}
-                </Text>
-              </View>
-
-              {/* Recommendations */}
-              {advisorNote.recommendations?.map((rec: any, i: number) => (
-                <View key={i} style={S.recRow}>
-                  <Text style={[S.badge, { backgroundColor: priorityColor[rec.priority] || "#64748b" }]}>
-                    {rec.priority === 'high' ? '🔴' : rec.priority === 'medium' ? '🟡' : '🟢'} {rec.area}
-                  </Text>
-                  <Text style={S.recText}>{rec.action}</Text>
-                </View>
-              ))}
-            </View>
-
-            {/* Outlook */}
-            {advisorNote.outlook && (
-              <View style={[S.aiCard, { borderColor: "#1d4ed8" }]}>
-                <Text style={[S.aiTitle, { color: "#93c5fd" }]}>📈 มุมมองภาพรวมชีวิต 6-12 เดือนข้างหน้า</Text>
-                <Text style={S.aiText}>{advisorNote.outlook}</Text>
-              </View>
-            )}
-          </>
-        ) : (
-          <View style={S.aiCard}>
-            <Text style={S.aiText}>ไม่สามารถสร้างคำแนะนำ AI ได้ในขณะนี้</Text>
-          </View>
-        )}
-
-        {/* Disclaimer */}
-        <View style={{ marginTop: 20, padding: 12, backgroundColor: "#1e293b", borderRadius: 8 }}>
-          <Text style={{ fontSize: 8, color: "#475569", lineHeight: 1.5 }}>
-            รายงานฉบับนี้จัดทำขึ้นโดยอัตโนมัติจากข้อมูลที่คุณบันทึกในระบบ LiveMyLife เพื่อประกอบการวางแผนการดำเนินชีวิตและเป้าหมายส่วนบุคคลเท่านั้น ไม่ใช่คำแนะนำที่เป็นทางการจากแพทย์ ผู้ชำนาญการทางการเงิน หรือที่ปรึกษาทางวิชาการโดยตรง
-          </Text>
-        </View>
-
-        <PageFooter pageNum={5} total={totalPages} />
       </Page>
 
     </Document>

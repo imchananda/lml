@@ -18,7 +18,7 @@ export async function GET() {
 
   try {
     const context = await getUserLifeContext(userId)
-    
+
     const prompt = `สร้างบทสรุปคำแนะนำสำหรับการรายงานผลการใช้ชีวิต (LiveMyLife Report) ประจำปี ${context.period.year}
 
 ข้อมูลผู้ใช้ในระบบ LiveMyLife:

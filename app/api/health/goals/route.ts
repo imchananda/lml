@@ -13,6 +13,7 @@ const healthGoalSchema = z.object({
   deadline: z.string().or(z.date()).nullable().optional().transform((val) => val ? new Date(val) : null),
   status: z.enum(["IN_PROGRESS", "COMPLETED", "PAUSED", "CANCELLED"]).default("IN_PROGRESS")
 })
+export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const userId = await getCurrentUserId()
@@ -23,7 +24,27 @@ export async function GET() {
       where: { userId },
       orderBy: { createdAt: "desc" }
     })
-    return NextResponse.json(goals)
+
+    // Fetch the latest body metric to dynamically map current values for active goals
+    const latestMetric = await prisma.bodyMetric.findFirst({
+      where: { userId },
+      orderBy: { date: "desc" }
+    })
+
+    const mappedGoals = goals.map(g => {
+      if (g.status === "IN_PROGRESS" && latestMetric) {
+        if (g.type === "WEIGHT_LOSS" || g.type === "WEIGHT_GAIN" || g.type === "MAINTAIN") {
+          return { ...g, currentValue: latestMetric.weightKg }
+        } else if (g.type === "BODY_FAT_REDUCTION" && latestMetric.bodyFatPct !== null) {
+          return { ...g, currentValue: latestMetric.bodyFatPct }
+        } else if (g.type === "MUSCLE_GAIN" && latestMetric.muscleMassKg !== null) {
+          return { ...g, currentValue: latestMetric.muscleMassKg }
+        }
+      }
+      return g
+    })
+
+    return NextResponse.json(mappedGoals)
   } catch (error) {
     console.error(error)
     return NextResponse.json({ error: "Failed to fetch health goals" }, { status: 500 })

@@ -39,10 +39,9 @@ export function DownloadReportButton() {
         return
       }
 
-      setStep("กำลังสร้างคำแนะนำจาก AI Advisor...")
+      setStep("กำลังสร้าง PDF...")
       const data = await res.json()
 
-      setStep("กำลังสร้าง PDF...")
       setReportData(data)
 
       toast.success("รายงานพร้อมดาวน์โหลดแล้ว! 📄")
@@ -60,7 +59,7 @@ export function DownloadReportButton() {
   if (reportData) {
     return (
       <PDFDownloadLink
-        document={<WealthReportPDF context={reportData.context} advisorNote={reportData.advisorNote} />}
+        document={<WealthReportPDF context={reportData.context} />}
         fileName={filename}
         style={{ textDecoration: "none" }}
       >

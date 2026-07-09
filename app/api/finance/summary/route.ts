@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/auth-helper'
 import { NextResponse } from 'next/server'
 import { processRecurringTransactions } from '@/lib/recurring-helper'
+export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
   const userId = await getCurrentUserId()
@@ -16,15 +17,15 @@ export async function GET(req: Request) {
     // This ensures Dashboard data is always up to date
     await processRecurringTransactions(userId)
 
-    const startDate = new Date(year, month - 1, 1)
-    const endDate = new Date(year, month, 1)
+    const startDate = new Date(Date.UTC(year, month - 1, 1))
+    const endDate = new Date(Date.UTC(year, month, 1))
 
     // Prepare dates for last 6 months cashflow
     const cashflowDates = Array.from({ length: 6 }, (_, index) => {
       const i = 5 - index
-      const d = new Date(year, month - 1 - i, 1)
-      const dEnd = new Date(d.getFullYear(), d.getMonth() + 1, 1)
-      return { d, dEnd, monthName: d.toLocaleString('en', { month: 'short' }) }
+      const d = new Date(Date.UTC(year, month - 1 - i, 1))
+      const dEnd = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))
+      return { d, dEnd, monthName: d.toLocaleString('en', { month: 'short', timeZone: 'UTC' }) }
     })
 
     // Execute all independent queries in parallel
@@ -56,9 +57,8 @@ export async function GET(req: Request) {
       prisma.transaction.groupBy({
         by: ['categoryId'],
         _sum: { amount: true },
-        where: { userId, type: 'EXPENSE', date: { gte: startDate, lt: endDate }, categoryId: { not: null } },
+        where: { userId, type: 'EXPENSE', date: { gte: startDate, lt: endDate } },
         orderBy: { _sum: { amount: 'desc' } },
-        take: 6,
       }),
       prisma.category.findMany(),
       prisma.transaction.findMany({
@@ -110,11 +110,35 @@ export async function GET(req: Request) {
     // Map categories lookup
     const catMap = Object.fromEntries(categories.map(c => [c.id, c]))
 
-    const byCategory = byCategoryRaw.map(c => ({
-      name: catMap[c.categoryId!]?.name ?? 'Other',
-      value: c._sum.amount || 0,
-      color: catMap[c.categoryId!]?.color ?? '#6366f1',
-    }))
+    // Process categories: top 5 + "Other"
+    const byCategory: { name: string; value: number; color: string }[] = []
+    let otherSum = 0
+
+    byCategoryRaw.forEach((c) => {
+      const amount = c._sum.amount || 0
+      if (!c.categoryId) {
+        otherSum += amount
+        return
+      }
+
+      if (byCategory.length < 5) {
+        byCategory.push({
+          name: catMap[c.categoryId]?.name ?? 'Other',
+          value: amount,
+          color: catMap[c.categoryId]?.color ?? '#6366f1',
+        })
+      } else {
+        otherSum += amount
+      }
+    })
+
+    if (otherSum > 0) {
+      byCategory.push({
+        name: 'อื่นๆ (Other)',
+        value: otherSum,
+        color: '#94a3b8',
+      })
+    }
 
     // Parse last 6 months cashflow results from parallel execution
     const cashflow = cashflowDates.map((fd, i) => {
