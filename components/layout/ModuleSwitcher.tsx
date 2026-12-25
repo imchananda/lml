@@ -64,10 +64,10 @@ export const moduleColors: Record<Exclude<ModuleType, "home" | "settings">, {
 }
 
 const modules = [
+  { id: "todo", label: "Todo", icon: ListTodo, href: "/todo" },
   { id: "finance", label: "Finance", icon: Wallet, href: "/finance" },
   { id: "health", label: "Health", icon: Heart, href: "/health" },
   { id: "study", label: "Study", icon: GraduationCap, href: "/study" },
-  { id: "todo", label: "Todo", icon: ListTodo, href: "/todo" }
 ] as const
 
 export function ModuleSwitcher() {

@@ -3,19 +3,22 @@ import { prisma } from "@/lib/prisma"
 import { getCurrentUserId } from "@/lib/auth-helper"
 import { calculateDaysUntil, calculateReadingProgress, calculateAverageScore, calculateStudyStreak } from "@/lib/calculators/study"
 
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
+
+export const dynamic = 'force-dynamic'
+
 export async function GET() {
   const userId = await getCurrentUserId()
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   try {
-    const todayStart = new Date()
-    todayStart.setHours(0,0,0,0)
-    const todayEnd = new Date()
-    todayEnd.setHours(23,59,59,999)
+    const bkkNow = new Date(Date.now() + BANGKOK_OFFSET_MS)
+    const todayY = bkkNow.getUTCFullYear()
+    const todayM = bkkNow.getUTCMonth()
+    const todayD = bkkNow.getUTCDate()
+    const todayDayOfWeek = bkkNow.getUTCDay()
 
-    const startOfWeek = new Date()
-    startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay()) // Sunday
-    startOfWeek.setHours(0,0,0,0)
+    const startOfWeek = new Date(Date.UTC(todayY, todayM, todayD - todayDayOfWeek) - BANGKOK_OFFSET_MS)
 
     // 1. Fetch Active Exam info
     const activeExam = await prisma.studyExam.findFirst({
@@ -93,16 +96,15 @@ export async function GET() {
       ]
     })
 
-    // Filter today's schedules
-    const todayDayOfWeek = new Date().getDay() // 0-6
+    // Filter today's schedules (Asia/Bangkok)
     const todaySchedules = schedules.filter(s => {
       if (s.isRecurring) {
         return s.dayOfWeek === todayDayOfWeek
       } else if (s.date) {
-        const sDate = new Date(s.date)
-        return sDate.getFullYear() === todayStart.getFullYear() &&
-               sDate.getMonth() === todayStart.getMonth() &&
-               sDate.getDate() === todayStart.getDate()
+        const sBkk = new Date(new Date(s.date).getTime() + BANGKOK_OFFSET_MS)
+        return sBkk.getUTCFullYear() === todayY &&
+               sBkk.getUTCMonth() === todayM &&
+               sBkk.getUTCDate() === todayD
       }
       return false
     })

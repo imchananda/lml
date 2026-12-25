@@ -16,22 +16,30 @@ const taskSchema = z.object({
   recurFrequency: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).nullable().optional()
 })
 
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
+
+function toBangkokDayIndex(d: Date): number {
+  const bkk = new Date(d.getTime() + BANGKOK_OFFSET_MS)
+  return Math.floor(Date.UTC(bkk.getUTCFullYear(), bkk.getUTCMonth(), bkk.getUTCDate()) / 86_400_000)
+}
+
+export const dynamic = "force-dynamic"
+
 export async function GET(req: NextRequest) {
   const userId = await getCurrentUserId()
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   try {
     const { searchParams } = new URL(req.url)
-    const dateStr = searchParams.get("date") // optional filter e.g. "2026-06-06"
+    const dateStr = searchParams.get("date") // optional filter e.g. "2026-12-25"
     const status = searchParams.get("status")
 
     let whereClause: any = { userId }
 
     if (dateStr) {
-      const dayStart = new Date(dateStr)
-      dayStart.setHours(0,0,0,0)
-      const dayEnd = new Date(dateStr)
-      dayEnd.setHours(23,59,59,999)
+      const [year, month, day] = dateStr.split("-").map(Number)
+      const dayStart = new Date(Date.UTC(year, month - 1, day) - BANGKOK_OFFSET_MS)
+      const dayEnd = new Date(Date.UTC(year, month - 1, day + 1) - BANGKOK_OFFSET_MS - 1)
 
       whereClause = {
         userId,
@@ -63,49 +71,35 @@ export async function GET(req: NextRequest) {
 
     if (dateStr) {
       const [year, month, day] = dateStr.split("-").map(Number)
-      const targetMidnight = new Date(year, month - 1, day)
+      const targetDayIndex = Math.floor(Date.UTC(year, month - 1, day) / 86_400_000)
+      const targetDayOfWeek = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
 
-      // 1. Filter recurring tasks in memory
+      // 1. Filter recurring tasks in Bangkok calendar day
       tasks = tasks.filter(task => {
         if (!task.isRecurring) return true
 
-        const taskDate = new Date(task.date)
-        const taskMidnight = new Date(taskDate.getFullYear(), taskDate.getMonth(), taskDate.getDate())
+        const taskBkk = new Date(new Date(task.date).getTime() + BANGKOK_OFFSET_MS)
+        const taskDayIndex = Math.floor(
+          Date.UTC(taskBkk.getUTCFullYear(), taskBkk.getUTCMonth(), taskBkk.getUTCDate()) / 86_400_000
+        )
+        if (taskDayIndex > targetDayIndex) return false
 
-        if (taskMidnight > targetMidnight) return false
-
-        if (task.recurFrequency === "DAILY") {
-          return true
-        } else if (task.recurFrequency === "WEEKLY") {
-          return targetMidnight.getDay() === taskMidnight.getDay()
-        } else if (task.recurFrequency === "MONTHLY") {
-          return targetMidnight.getDate() === taskMidnight.getDate()
-        }
+        if (task.recurFrequency === "DAILY") return true
+        if (task.recurFrequency === "WEEKLY") return targetDayOfWeek === taskBkk.getUTCDay()
+        if (task.recurFrequency === "MONTHLY") return day === taskBkk.getUTCDate()
         return false
       })
 
-      // 2. Map dynamic completion status
+      // 2. Map dynamic completion status (Bangkok calendar day)
       tasks = tasks.map(task => {
         if (task.isRecurring && task.status === "COMPLETED") {
           const completedDate = task.completedAt ? new Date(task.completedAt) : null
           if (completedDate) {
-            const isSameDay =
-              completedDate.getFullYear() === targetMidnight.getFullYear() &&
-              completedDate.getMonth() === targetMidnight.getMonth() &&
-              completedDate.getDate() === targetMidnight.getDate();
-
-            if (!isSameDay) {
-              return {
-                ...task,
-                status: "PENDING",
-                completedAt: null
-              }
+            if (toBangkokDayIndex(completedDate) !== targetDayIndex) {
+              return { ...task, status: "PENDING", completedAt: null }
             }
           } else {
-            return {
-              ...task,
-              status: "PENDING"
-            }
+            return { ...task, status: "PENDING" }
           }
         }
         return task

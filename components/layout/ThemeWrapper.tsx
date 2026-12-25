@@ -38,13 +38,15 @@ export function ThemeWrapper({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className={cn("min-h-screen text-foreground antialiased font-sans transition-colors duration-500", bgClass, selectionClass)}>
-      <div className="flex h-screen overflow-hidden">
+    <div className={cn("relative min-h-screen overflow-x-hidden text-foreground antialiased font-sans transition-colors duration-500", bgClass, selectionClass)}>
+      <div className="relative z-10 flex h-screen w-full overflow-hidden">
         {children}
       </div>
-      {/* Dynamic Background Blurs */}
-      <div className={cn("absolute top-0 -left-40 w-96 h-96 rounded-full blur-3xl pointer-events-none transition-all duration-1000 z-0", blur1)} />
-      <div className={cn("absolute bottom-0 -right-40 w-96 h-96 rounded-full blur-3xl pointer-events-none transition-all duration-1000 z-0", blur2)} />
+      {/* Dynamic Background Blurs (clipped so they never cause horizontal overflow) */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className={cn("absolute top-0 -left-40 h-96 w-96 rounded-full blur-3xl transition-all duration-1000", blur1)} />
+        <div className={cn("absolute bottom-0 -right-40 h-96 w-96 rounded-full blur-3xl transition-all duration-1000", blur2)} />
+      </div>
     </div>
   )
 }

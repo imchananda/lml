@@ -6,17 +6,24 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { TaskItem } from "@/components/todo/TaskItem"
 import { TaskForm } from "@/components/todo/TaskForm"
-import { ListTodo, Plus, Calendar as CalendarIcon, Loader2, Folder, CheckCircle, Clock } from "lucide-react"
+import { ListTodo, Plus, Calendar as CalendarIcon, Loader2, Folder, CheckCircle, GraduationCap } from "lucide-react"
+import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
 
+function formatBkkDateKey(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(date)
+}
+
 export default function TodoPage() {
-  const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
-  )
+  const todayBkk = formatBkkDateKey(new Date())
+  const [selectedDate, setSelectedDate] = useState<string>(todayBkk)
   const [tasks, setTasks] = useState<any[]>([])
   const [categories, setCategories] = useState<any[]>([])
+  const [studyToday, setStudyToday] = useState<any[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>("all")
   const [loading, setLoading] = useState(true)
+  const [quickTitle, setQuickTitle] = useState("")
+  const [quickAdding, setQuickAdding] = useState(false)
 
   // Dialog Controls
   const [openAdd, setOpenAdd] = useState(false)
@@ -46,6 +53,12 @@ export default function TodoPage() {
   useEffect(() => {
     fetchTasks()
     fetchCategories()
+    fetch("/api/study/summary")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.todaySchedules) setStudyToday(d.todaySchedules)
+      })
+      .catch(() => {})
   }, [fetchTasks, fetchCategories])
 
   const handleToggleStatus = async (task: any) => {
@@ -65,6 +78,35 @@ export default function TodoPage() {
       fetchTasks()
     } catch {
       toast.error("อัปเดตสถานะงานไม่สำเร็จ")
+    }
+  }
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const title = quickTitle.trim()
+    if (!title) return
+    setQuickAdding(true)
+    try {
+      const res = await fetch("/api/todo/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          date: selectedDate,
+          priority: "MEDIUM",
+          status: "PENDING",
+          categoryId: selectedCategory !== "all" ? selectedCategory : null,
+          isRecurring: false,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      setQuickTitle("")
+      toast.success("เพิ่มงานแล้ว")
+      fetchTasks()
+    } catch {
+      toast.error("เพิ่มงานไม่สำเร็จ")
+    } finally {
+      setQuickAdding(false)
     }
   }
 
@@ -107,57 +149,61 @@ export default function TodoPage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-3xl font-black tracking-tight text-gradient-todo inline-block w-fit">
-            Daily Checklist & Tasks ✅
-          </h2>
-          <p className="text-muted-foreground">บันทึกเป้าหมายการดำเนินงานประจำวันและตรวจสอบสิ่งที่ต้องจัดการ</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            งานวันนี้
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            จัดการเช็กลิสต์และงานประจำในแต่ละวัน
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Main date input picker */}
-          <div className="flex items-center gap-2 bg-black/20 dark:bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 dark:border-white/5">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-card/90 px-3 py-1.5 shadow-sm">
             <CalendarIcon className="h-4 w-4 text-violet-500" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-sm border-none focus:outline-none focus:ring-0 text-foreground font-semibold"
+              className="border-none bg-transparent text-xs font-semibold text-foreground focus:outline-none sm:text-sm"
             />
           </div>
 
-          <Button onClick={() => { setEditTask(null); setOpenAdd(true); }} className="bg-violet-500 hover:bg-violet-600 text-white shadow-md">
-            <Plus className="mr-1 h-4 w-4" /> เพิ่มงานใหม่
+          <Button
+            onClick={() => { setEditTask(null); setOpenAdd(true); }}
+            className="min-h-[40px] bg-violet-600 text-white shadow-sm hover:bg-violet-700"
+          >
+            <Plus className="mr-1 h-4 w-4" /> เพิ่มงาน
           </Button>
         </div>
       </div>
 
-      {/* Horizontal Calendar Bar */}
-      <div className="flex justify-between items-center bg-black/10 dark:bg-white/5 p-2 rounded-2xl border border-white/10 dark:border-white/5 overflow-x-auto gap-2">
+      {/* Horizontal Calendar Bar (Asia/Bangkok) */}
+      <div className="flex items-center justify-between gap-1.5 overflow-x-auto rounded-2xl border border-border/60 bg-card/85 p-1.5 shadow-sm">
         {dateList.map((d) => {
-          const dStr = d.toISOString().split('T')[0]
+          const dStr = formatBkkDateKey(d)
           const isSelected = dStr === selectedDate
-          const isTodayDate = dStr === new Date().toISOString().split('T')[0]
+          const isTodayDate = dStr === todayBkk
           
           return (
             <button
               key={dStr}
               onClick={() => setSelectedDate(dStr)}
-              className={`flex-1 min-w-[70px] py-2 px-1 rounded-xl transition-all flex flex-col items-center ${
+              className={`flex min-w-[54px] flex-1 flex-col items-center rounded-xl px-1 py-2 transition-all ${
                 isSelected 
-                  ? "bg-violet-500 text-white shadow-lg font-black scale-105" 
-                  : "hover:bg-white/5 text-muted-foreground hover:text-foreground"
+                  ? "bg-violet-600 text-white shadow-sm font-bold" 
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
-              <span className="text-[10px] uppercase font-bold tracking-wider">
-                {d.toLocaleDateString("th-TH", { weekday: "short" })}
+              <span className="text-[10px] font-semibold">
+                {d.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", weekday: "short" })}
               </span>
-              <span className="text-lg font-extrabold mt-0.5">
-                {d.getDate()}
+              <span className="mt-0.5 text-base font-bold tabular-nums">
+                {d.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric" })}
               </span>
               {isTodayDate && !isSelected && (
-                <span className="h-1 w-1 bg-violet-500 rounded-full mt-1" />
+                <span className="mt-0.5 h-1.5 w-1.5 rounded-full bg-violet-500" />
               )}
             </button>
           )
@@ -212,7 +258,7 @@ export default function TodoPage() {
                     : "hover:bg-white/5 text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span>📦 ทั้งหมด</span>
+                <span>ทั้งหมด</span>
                 <span className="bg-secondary/80 px-1.5 py-0.5 rounded text-[10px]">{tasks.length}</span>
               </button>
               {categories.map(cat => {
@@ -252,22 +298,46 @@ export default function TodoPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              {/* Quick Add Task Bar */}
+              <form onSubmit={handleQuickAdd} className="flex gap-2">
+                <Input
+                  placeholder="พิมพ์ชื่องานแล้วกด Enter เพื่อเพิ่มด่วน..."
+                  value={quickTitle}
+                  onChange={(e) => setQuickTitle(e.target.value)}
+                  className="h-10 bg-background/80 text-sm"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={quickAdding || !quickTitle.trim()}
+                  className="h-10 shrink-0 bg-violet-600 px-3.5 text-white hover:bg-violet-700"
+                >
+                  {quickAdding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                </Button>
+              </form>
+
               {loading ? (
                 <div className="flex items-center justify-center py-20">
                   <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
                 </div>
               ) : filteredTasks.length === 0 ? (
-                <div className="text-center py-20 text-muted-foreground text-sm border border-dashed border-white/10 rounded-2xl bg-black/5 dark:bg-white/5">
+                <div className="text-center py-16 text-muted-foreground text-sm border border-dashed border-border/70 rounded-2xl bg-muted/20">
                   <CheckCircle className="h-10 w-10 text-violet-500/30 mx-auto mb-2" />
-                  ไม่มีงานคงค้างสำหรับวันที่เลือก สนุกกับเวลาว่างของคุณ!
+                  ไม่มีงานค้างสำหรับวันที่เลือก
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {/* Show pending tasks first, completed at the bottom */}
-                  {filteredTasks
+                  {/* Show pending tasks first, sorted by priority then dueTime */}
+                  {[...filteredTasks]
                     .sort((a, b) => {
                       if (a.status === "COMPLETED" && b.status !== "COMPLETED") return 1
                       if (a.status !== "COMPLETED" && b.status === "COMPLETED") return -1
+                      const pw: Record<string, number> = { HIGH: 3, MEDIUM: 2, LOW: 1 }
+                      const pDiff = (pw[b.priority] || 2) - (pw[a.priority] || 2)
+                      if (pDiff !== 0) return pDiff
+                      if (a.dueTime && b.dueTime) return a.dueTime.localeCompare(b.dueTime)
+                      if (a.dueTime) return -1
+                      if (b.dueTime) return 1
                       return a.sortOrder - b.sortOrder
                     })
                     .map(task => (
@@ -283,6 +353,33 @@ export default function TodoPage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Study Schedule for Today (only when viewing today) */}
+          {selectedDate === todayBkk && studyToday.length > 0 && (
+            <Card className="mt-4 border-sky-500/20 bg-card/90 shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <GraduationCap className="h-4 w-4 text-sky-500" />
+                  ตารางอ่านหนังสือวันนี้
+                </CardTitle>
+                <CardDescription className="text-xs">ดึงมาจากแผนการเรียนอัตโนมัติ</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {studyToday.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-background/75 px-3 py-2 text-xs"
+                    style={{ borderLeft: `3px solid ${s.color || "#0ea5e9"}` }}
+                  >
+                    <span className="truncate font-semibold text-foreground">{s.title}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {s.startTime} - {s.endTime}
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 

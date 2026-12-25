@@ -32,8 +32,8 @@ const mealTypeConfig = {
 }
 
 export default function CaloriesPage() {
-  const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date())
   )
   const [logs, setLogs] = useState<MealLog[]>([])
   const [loading, setLoading] = useState(true)

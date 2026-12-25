@@ -56,14 +56,12 @@ export default function StudySchedulePage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1 hover:text-sky-500">
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <Link href="/study">กลับแดชบอร์ดหลัก</Link>
-          </div>
-          <h2 className="text-3xl font-black tracking-tight text-gradient-study inline-block w-fit">
-            Weekly Study Schedule 📅
-          </h2>
-          <p className="text-muted-foreground">ตารางเรียน ตารางติวสอบรายสัปดาห์ และบันทึกวันสอบ CU SE</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            ตารางอ่านหนังสือและวันสอบ
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            จัดตารางอ่านรายสัปดาห์และกำหนดการสำคัญ
+          </p>
         </div>
 
         <Button onClick={() => { setEditItem(null); setOpenForm(true); }} className="bg-sky-500 hover:bg-sky-600 text-white shadow-md">
@@ -86,12 +84,56 @@ export default function StudySchedulePage() {
               </CardTitle>
               <CardDescription>แสดงกิจกรรมการเรียนสอบที่ตั้งเป็นตารางเวลาประจำสัปดาห์</CardDescription>
             </CardHeader>
-            <CardContent className="p-6">
-              <WeeklyTimetable 
-                schedules={schedules} 
-                onEdit={(item) => { setEditItem(item); setOpenForm(true); }} 
-                onDelete={handleDelete} 
-              />
+            <CardContent className="p-4 sm:p-6">
+              {/* Desktop Weekly Grid */}
+              <div className="hidden md:block">
+                <WeeklyTimetable 
+                  schedules={schedules} 
+                  onEdit={(item) => { setEditItem(item); setOpenForm(true); }} 
+                  onDelete={handleDelete} 
+                />
+              </div>
+
+              {/* Mobile Day-List View */}
+              <div className="space-y-2.5 md:hidden">
+                {schedules.filter((s) => s.isRecurring).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted-foreground">
+                    ยังไม่มีตารางอ่านประจำสัปดาห์
+                  </p>
+                ) : (
+                  ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"].map((dayLabel, dayIdx) => {
+                    const dayItems = schedules.filter((s) => s.isRecurring && s.dayOfWeek === dayIdx)
+                    if (dayItems.length === 0) return null
+                    return (
+                      <div key={dayLabel} className="rounded-xl border border-border/50 bg-muted/30 p-3 space-y-2">
+                        <p className="text-xs font-bold text-sky-600 dark:text-sky-400">วัน{dayLabel}</p>
+                        {dayItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-background/85 px-3 py-2 text-xs"
+                            style={{ borderLeft: `3px solid ${item.color || "#0ea5e9"}` }}
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-foreground">{item.title}</p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {item.startTime} - {item.endTime}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="ลบ"
+                              onClick={() => handleDelete(item.id)}
+                              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-rose-500"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
             </CardContent>
           </Card>
 

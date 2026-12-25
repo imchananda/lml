@@ -1,18 +1,18 @@
 import type { Metadata } from "next"
-import { Sarabun, Inter } from "next/font/google"
+import { Noto_Sans_Thai, Inter } from "next/font/google"
 import "./globals.css"
 import { TopBar } from "@/components/layout/TopBar"
-import { Sidebar } from "@/components/layout/Sidebar"
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav"
 import { ThemeProvider } from "@/components/theme-provider"
 import { ThemeWrapper } from "@/components/layout/ThemeWrapper"
 import { Toaster } from "@/components/ui/sonner"
 import { AppLockProvider } from "@/components/auth/AppLockProvider"
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" })
-const sarabun = Sarabun({ 
+const notoSansThai = Noto_Sans_Thai({
   subsets: ["thai", "latin"],
   weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-sarabun",
+  variable: "--font-noto-sans-thai",
 })
 
 export const metadata: Metadata = {
@@ -26,8 +26,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="th" suppressHydrationWarning className={`${inter.variable} ${sarabun.variable}`}>
-      <body className="antialiased">
+    <html lang="th" suppressHydrationWarning className={`${inter.variable} ${notoSansThai.variable}`}>
+      <body className="font-sans antialiased">
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
@@ -36,14 +36,12 @@ export default function RootLayout({
         >
           <ThemeWrapper>
             <AppLockProvider>
-              <div className="hidden md:block">
-                <Sidebar />
-              </div>
-              <div className="flex flex-1 flex-col overflow-hidden relative">
+              <div className="flex w-full flex-1 flex-col overflow-hidden relative">
                 <TopBar />
-                <main className="flex-1 overflow-y-auto p-4 md:p-8 z-10">
+                <main className="flex-1 overflow-y-auto px-3.5 py-4 pb-24 sm:px-6 md:p-8 md:pb-8 z-10">
                   {children}
                 </main>
+                <MobileBottomNav />
               </div>
             </AppLockProvider>
           </ThemeWrapper>

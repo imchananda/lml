@@ -90,10 +90,12 @@ export default function HealthDashboard() {
       {/* Header section */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-3xl font-black tracking-tight text-gradient-health inline-block w-fit">
-            Health & Fitness 💪
-          </h2>
-          <p className="text-muted-foreground">ติดตามสุขภาพ น้ำหนัก แคลอรี และการออกกำลังกายของคุณ</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            สุขภาพและฟิตเนส
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            ติดตามน้ำหนัก แคลอรี และการออกกำลังกายประจำวัน
+          </p>
         </div>
 
         <div className="flex items-center gap-2">

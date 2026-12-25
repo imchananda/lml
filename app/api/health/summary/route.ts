@@ -4,19 +4,25 @@ import { getCurrentUserId } from "@/lib/auth-helper"
 import { calculateBMI, calculateBMR, calculateTDEE, calculateAge, calculateWaistToHipRatio, calculateHealthyWeightLossMacros } from "@/lib/calculators/health"
 export const dynamic = 'force-dynamic'
 
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
+
+function getBangkokDayBounds(offsetDays = 0) {
+  const bkkNow = new Date(Date.now() + BANGKOK_OFFSET_MS)
+  const y = bkkNow.getUTCFullYear()
+  const m = bkkNow.getUTCMonth()
+  const d = bkkNow.getUTCDate() + offsetDays
+  const start = new Date(Date.UTC(y, m, d) - BANGKOK_OFFSET_MS)
+  const end = new Date(Date.UTC(y, m, d + 1) - BANGKOK_OFFSET_MS - 1)
+  return { start, end }
+}
+
 export async function GET() {
   const userId = await getCurrentUserId()
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   try {
-    const todayStart = new Date()
-    todayStart.setHours(0,0,0,0)
-    const todayEnd = new Date()
-    todayEnd.setHours(23,59,59,999)
-
-    const sevenDaysAgo = new Date()
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
-    sevenDaysAgo.setHours(0,0,0,0)
+    const { start: todayStart, end: todayEnd } = getBangkokDayBounds(0)
+    const { start: sevenDaysAgo } = getBangkokDayBounds(-6)
 
     // 1. Fetch User Info & Profile
     const [user, profile] = await Promise.all([
@@ -79,15 +85,10 @@ export async function GET() {
       }
     }
 
-    // 6. Weekly Calories Consumed Trend (Last 7 Days)
+    // 6. Weekly Calories Consumed Trend (Last 7 Days, Asia/Bangkok)
     const calorieHistory = []
     for (let i = 6; i >= 0; i--) {
-      const d = new Date()
-      d.setDate(d.getDate() - i)
-      const dStart = new Date(d)
-      dStart.setHours(0,0,0,0)
-      const dEnd = new Date(d)
-      dEnd.setHours(23,59,59,999)
+      const { start: dStart, end: dEnd } = getBangkokDayBounds(-i)
 
       const agg = await prisma.calorieLog.aggregate({
         _sum: { calories: true },
@@ -95,7 +96,7 @@ export async function GET() {
       })
 
       calorieHistory.push({
-        date: d.toLocaleDateString("th-TH", { weekday: "short", day: "numeric" }),
+        date: dStart.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", weekday: "short", day: "numeric" }),
         calories: agg._sum.calories || 0,
         target: calorieTarget
       })
@@ -155,6 +156,8 @@ export async function GET() {
     }
 
     return NextResponse.json({
+      hasProfileData: Boolean(profile?.heightCm),
+      hasWeightData: Boolean(latestMetric),
       height,
       gender,
       activityLevel,

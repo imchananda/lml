@@ -11,6 +11,7 @@ import {
 import { ExamCountdown } from "@/components/study/ExamCountdown"
 import { StudySessionForm } from "@/components/study/StudySessionForm"
 import { StudyStreakBadge } from "@/components/study/StudyStreakBadge"
+import { StudyTimerCard } from "@/components/study/StudyTimerCard"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
@@ -126,10 +127,12 @@ export default function StudyDashboard() {
       {/* Header section */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-3xl font-black tracking-tight text-gradient-study inline-block w-fit">
-            Master Prep Planner 📚 Program CU SE
-          </h2>
-          <p className="text-muted-foreground">ตารางการเตรียมสอบ ป.โท วิศวกรรมซอฟต์แวร์ จุฬาลงกรณ์มหาวิทยาลัย</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            วางแผนการเรียนและเตรียมสอบ
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            {data?.exam?.name || "ติดตามหนังสือ เวลาอ่าน คะแนนสอบ และตารางทบทวน"}
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -190,6 +193,9 @@ export default function StudyDashboard() {
           </Dialog>
         </div>
       </div>
+
+      {/* Full-width Pomodoro / Study Focus Timer */}
+      <StudyTimerCard subjects={data?.subjects || []} onSaved={fetchSummary} />
 
       {/* Main Study Cards Row */}
       <div className="grid gap-6 md:grid-cols-4">

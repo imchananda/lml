@@ -31,12 +31,9 @@ import { ModuleSwitcher, getActiveModule, moduleColors } from "./ModuleSwitcher"
 const financeRoutes = [
   { label: "Dashboard", icon: LayoutDashboard, href: "/finance" },
   { label: "Transactions", icon: Receipt, href: "/finance/transactions" },
-  { label: "Budget", icon: Wallet, href: "/finance/budget" },
-  { label: "Credit Bureau", icon: ShieldCheck, href: "/finance/credit-bureau" },
   { label: "Savings", icon: PiggyBank, href: "/finance/savings" },
   { label: "Investments", icon: TrendingUp, href: "/finance/investments" },
   { label: "Tax Planner", icon: Calculator, href: "/finance/tax-planner" },
-  { label: "Goals", icon: Target, href: "/finance/goals" },
   { label: "Retirement", icon: Umbrella, href: "/finance/retirement" },
 ]
 
