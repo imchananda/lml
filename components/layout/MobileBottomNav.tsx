@@ -66,15 +66,12 @@ export function MobileBottomNav() {
         {navItems.map((item) => {
           const active = item.match(pathname)
           const Icon = item.icon
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "relative flex h-full w-full cursor-pointer touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium",
-                active ? item.activeClass : "text-muted-foreground"
-              )}
-            >
+          const classes = cn(
+            "relative flex h-full w-full cursor-pointer touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium",
+            active ? item.activeClass : "text-muted-foreground"
+          )
+          const content = (
+            <>
               <span
                 className={cn(
                   "flex h-8 w-12 items-center justify-center rounded-full",
@@ -84,6 +81,15 @@ export function MobileBottomNav() {
                 <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
               </span>
               <span className={cn("leading-none", active && "font-bold")}>{item.label}</span>
+            </>
+          )
+          return item.href === "/" ? (
+            <a key={item.href} href="/" className={classes}>
+              {content}
+            </a>
+          ) : (
+            <Link key={item.href} href={item.href} prefetch={false} className={classes}>
+              {content}
             </Link>
           )
         })}

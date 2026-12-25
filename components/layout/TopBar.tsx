@@ -235,7 +235,7 @@ export function TopBar() {
       {/* Row 1: Brand + Primary Module Switcher Pills + Utilities */}
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-3.5 sm:px-6">
         {/* Left: Logo */}
-        <Link href="/" className="flex shrink-0 items-center gap-2.5 group">
+        <a href="/" className="flex shrink-0 items-center gap-2.5 group min-h-[44px]">
           <div
             className={cn(
               "flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br shadow-sm transition-transform duration-200 group-hover:scale-105",
@@ -253,7 +253,7 @@ export function TopBar() {
           <span className="text-lg font-black tracking-tight text-foreground">
             LiveMyLife
           </span>
-        </Link>
+        </a>
 
         {/* Center: Primary Top Navigation Buttons (Desktop & Tablet) */}
         <nav
@@ -263,17 +263,19 @@ export function TopBar() {
           {primaryNav.map((item) => {
             const isActive = activeModule === item.id
             const Icon = item.icon
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-transparent px-3.5 py-2 text-xs font-semibold transition-all duration-200",
-                  isActive
-                    ? item.activeClass
-                    : "text-muted-foreground hover:bg-background/70 hover:text-foreground"
-                )}
-              >
+            const linkClasses = cn(
+              "flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-transparent px-3.5 py-2 text-xs font-semibold transition-all duration-200",
+              isActive
+                ? item.activeClass
+                : "text-muted-foreground hover:bg-background/70 hover:text-foreground"
+            )
+            return item.href === "/" ? (
+              <a key={item.id} href="/" className={linkClasses}>
+                <Icon className={cn("h-4 w-4 shrink-0", isActive ? item.iconColor : "text-muted-foreground")} />
+                <span>{item.label}</span>
+              </a>
+            ) : (
+              <Link key={item.id} href={item.href} prefetch={false} className={linkClasses}>
                 <Icon className={cn("h-4 w-4 shrink-0", isActive ? item.iconColor : "text-muted-foreground")} />
                 <span>{item.label}</span>
               </Link>
