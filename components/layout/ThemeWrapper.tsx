@@ -38,8 +38,8 @@ export function ThemeWrapper({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className={cn("relative min-h-screen overflow-x-hidden text-foreground antialiased font-sans transition-colors duration-500", bgClass, selectionClass)}>
-      <div className="relative z-10 flex h-screen w-full overflow-hidden">
+    <div className={cn("relative min-h-[100dvh] overflow-x-hidden text-foreground antialiased font-sans transition-colors duration-500", bgClass, selectionClass)}>
+      <div className="relative z-10 flex min-h-[100dvh] w-full flex-col">
         {children}
       </div>
       {/* Dynamic Background Blurs (clipped so they never cause horizontal overflow) */}

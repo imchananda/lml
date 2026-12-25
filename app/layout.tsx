@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Noto_Sans_Thai, Inter } from "next/font/google"
 import "./globals.css"
 import { TopBar } from "@/components/layout/TopBar"
@@ -20,6 +20,12 @@ export const metadata: Metadata = {
   description: "Manage your Finance, Health, Study, and Todo list all in one place.",
 }
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -36,15 +42,15 @@ export default function RootLayout({
         >
           <ThemeWrapper>
             <AppLockProvider>
-              <div className="flex w-full flex-1 flex-col overflow-hidden relative">
+              <div className="flex w-full flex-1 flex-col relative">
                 <TopBar />
-                <main className="flex-1 overflow-y-auto px-3.5 py-4 pb-28 sm:px-6 md:p-8 md:pb-8 z-10">
+                <main className="flex-1 px-3.5 py-4 pb-28 sm:px-6 md:p-8 md:pb-8">
                   {children}
                 </main>
-                <MobileBottomNav />
               </div>
             </AppLockProvider>
           </ThemeWrapper>
+          <MobileBottomNav />
           <Toaster richColors position="top-right" />
         </ThemeProvider>
       </body>

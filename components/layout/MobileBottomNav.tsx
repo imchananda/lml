@@ -59,7 +59,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="เมนูหลัก"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border/70 bg-background/95 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)]"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-[100] border-t border-border/70 bg-background/95 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)]"
     >
       <div className="mx-auto grid h-[74px] max-w-lg grid-cols-5 items-stretch px-1">
         {navItems.map((item) => {
