@@ -38,7 +38,7 @@ export default function RootLayout({
             <AppLockProvider>
               <div className="flex w-full flex-1 flex-col overflow-hidden relative">
                 <TopBar />
-                <main className="flex-1 overflow-y-auto px-3.5 py-4 pb-24 sm:px-6 md:p-8 md:pb-8 z-10">
+                <main className="flex-1 overflow-y-auto px-3.5 py-4 pb-28 sm:px-6 md:p-8 md:pb-8 z-10">
                   {children}
                 </main>
                 <MobileBottomNav />

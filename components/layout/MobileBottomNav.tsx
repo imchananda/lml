@@ -12,7 +12,7 @@ const navItems = [
     icon: Home,
     match: (p: string) => p === "/",
     activeClass: "text-indigo-600 dark:text-indigo-400",
-    pillClass: "bg-indigo-500/12 dark:bg-indigo-400/15",
+    pillClass: "bg-indigo-500/15 dark:bg-indigo-400/20",
   },
   {
     href: "/todo",
@@ -20,7 +20,7 @@ const navItems = [
     icon: ListTodo,
     match: (p: string) => p.startsWith("/todo"),
     activeClass: "text-violet-600 dark:text-violet-400",
-    pillClass: "bg-violet-500/12 dark:bg-violet-400/15",
+    pillClass: "bg-violet-500/15 dark:bg-violet-400/20",
   },
   {
     href: "/finance",
@@ -28,7 +28,7 @@ const navItems = [
     icon: Wallet,
     match: (p: string) => p.startsWith("/finance"),
     activeClass: "text-emerald-600 dark:text-emerald-400",
-    pillClass: "bg-emerald-500/12 dark:bg-emerald-400/15",
+    pillClass: "bg-emerald-500/15 dark:bg-emerald-400/20",
   },
   {
     href: "/health",
@@ -36,7 +36,7 @@ const navItems = [
     icon: Heart,
     match: (p: string) => p.startsWith("/health"),
     activeClass: "text-amber-600 dark:text-amber-400",
-    pillClass: "bg-amber-500/12 dark:bg-amber-400/15",
+    pillClass: "bg-amber-500/15 dark:bg-amber-400/20",
   },
   {
     href: "/study",
@@ -44,7 +44,7 @@ const navItems = [
     icon: GraduationCap,
     match: (p: string) => p.startsWith("/study"),
     activeClass: "text-sky-600 dark:text-sky-400",
-    pillClass: "bg-sky-500/12 dark:bg-sky-400/15",
+    pillClass: "bg-sky-500/15 dark:bg-sky-400/20",
   },
 ] as const
 
@@ -59,9 +59,9 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="เมนูหลัก"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/90 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border/70 bg-background/95 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1">
+      <div className="mx-auto grid h-[74px] max-w-lg grid-cols-5 items-stretch px-1">
         {navItems.map((item) => {
           const active = item.match(pathname)
           const Icon = item.icon
@@ -70,19 +70,19 @@ export function MobileBottomNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-medium transition-colors active:scale-95",
-                active ? item.activeClass : "text-muted-foreground hover:text-foreground"
+                "flex h-full min-h-[60px] w-full touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] font-medium transition-transform active:scale-95 active:bg-muted/60",
+                active ? item.activeClass : "text-muted-foreground"
               )}
             >
               <span
                 className={cn(
-                  "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+                  "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
                   active ? item.pillClass : "bg-transparent"
                 )}
               >
-                <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.4 : 2} />
+                <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
               </span>
-              <span className={cn("leading-none", active && "font-semibold")}>{item.label}</span>
+              <span className={cn("leading-none", active && "font-bold")}>{item.label}</span>
             </Link>
           )
         })}

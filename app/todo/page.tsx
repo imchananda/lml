@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { TaskItem } from "@/components/todo/TaskItem"
 import { TaskForm } from "@/components/todo/TaskForm"
-import { ListTodo, Plus, Calendar as CalendarIcon, Loader2, CheckCircle, GraduationCap } from "lucide-react"
+import { ListTodo, Plus, Calendar as CalendarIcon, Loader2, CheckCircle, GraduationCap, Settings2, Trash2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
 
@@ -26,6 +26,13 @@ export default function TodoPage() {
   // Dialog Controls
   const [openAdd, setOpenAdd] = useState(false)
   const [editTask, setEditTask] = useState<any | null>(null)
+  const [openStandards, setOpenStandards] = useState(false)
+  const [stdTasks, setStdTasks] = useState<any[]>([])
+  const [loadingStd, setLoadingStd] = useState(false)
+  const [stdTitle, setStdTitle] = useState("")
+  const [stdTime, setStdTime] = useState("")
+  const [stdPriority, setStdPriority] = useState<"LOW" | "MEDIUM" | "HIGH">("MEDIUM")
+  const [addingStd, setAddingStd] = useState(false)
 
   const fetchTasks = useCallback(async () => {
     setLoading(true)
@@ -48,6 +55,71 @@ export default function TodoPage() {
       })
       .catch(() => {})
   }, [fetchTasks])
+
+  const fetchStandards = useCallback(async () => {
+    setLoadingStd(true)
+    try {
+      const res = await fetch("/api/todo/tasks")
+      if (res.ok) {
+        const all: any[] = await res.json()
+        setStdTasks(all.filter((t) => t.isRecurring && t.recurFrequency === "DAILY"))
+      }
+    } catch {
+      toast.error("โหลดรายการมาตรฐานไม่สำเร็จ")
+    } finally {
+      setLoadingStd(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (openStandards) fetchStandards()
+  }, [openStandards, fetchStandards])
+
+  const handleAddStandard = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!stdTitle.trim()) return
+    setAddingStd(true)
+    try {
+      const res = await fetch("/api/todo/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: stdTitle.trim(),
+          date: todayBkk,
+          dueTime: stdTime || null,
+          priority: stdPriority,
+          status: "PENDING",
+          categoryId: null,
+          isRecurring: true,
+          recurFrequency: "DAILY",
+        }),
+      })
+      if (!res.ok) throw new Error()
+      setStdTitle("")
+      setStdTime("")
+      setStdPriority("MEDIUM")
+      toast.success("เพิ่มงานมาตรฐานรายวันแล้ว (แสดงทุกวันอัตโนมัติ)")
+      fetchStandards()
+      fetchTasks()
+    } catch {
+      toast.error("เพิ่มไม่สำเร็จ")
+    } finally {
+      setAddingStd(false)
+    }
+  }
+
+  const handleDeleteStandard = async (id: string) => {
+    if (!confirm("ต้องการลบงานมาตรฐานรายวันนี้ใช่หรือไม่?")) return
+    try {
+      const res = await fetch(`/api/todo/tasks?id=${id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error()
+      toast.success("ลบงานมาตรฐานรายวันแล้ว")
+      fetchStandards()
+      fetchTasks()
+    } catch {
+      toast.error("ลบไม่สำเร็จ")
+    }
+  }
 
   const handleToggleStatus = async (task: any) => {
     const nextStatus = task.status === "COMPLETED" ? "PENDING" : "COMPLETED"
@@ -154,6 +226,14 @@ export default function TodoPage() {
               className="border-none bg-transparent text-xs font-semibold text-foreground focus:outline-none sm:text-sm"
             />
           </div>
+
+          <Button
+            variant="outline"
+            onClick={() => setOpenStandards(true)}
+            className="min-h-[40px]"
+          >
+            <Settings2 className="mr-1.5 h-4 w-4 text-violet-500" /> มาตรฐานรายวัน
+          </Button>
 
           <Button
             onClick={() => { setEditTask(null); setOpenAdd(true); }}
@@ -324,6 +404,93 @@ export default function TodoPage() {
           )}
         </div>
       </div>
+
+      {/* Daily Standard Tasks Manager Dialog */}
+      <Dialog open={openStandards} onOpenChange={setOpenStandards}>
+        <DialogContent className="sm:max-w-[500px] glass-card border-border/60">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Settings2 className="h-5 w-5 text-violet-500" />
+              งานมาตรฐานรายวัน (Daily Standard)
+            </DialogTitle>
+            <DialogDescription>
+              รายการที่ตั้งไว้ตรงนี้จะปรากฏซ้ำทุกวันอัตโนมัติ และรีเซ็ตเป็นยังไม่ทำทุกเช้าเวลาไทย
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <form onSubmit={handleAddStandard} className="space-y-2">
+              <Input
+                placeholder="ชื่องานมาตรฐาน เช่น ดื่มน้ำ 3L, ออกกำลังกาย..."
+                value={stdTitle}
+                onChange={(e) => setStdTitle(e.target.value)}
+                required
+                className="h-9 text-xs sm:text-sm"
+              />
+              <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                <Input
+                  type="time"
+                  value={stdTime}
+                  onChange={(e) => setStdTime(e.target.value)}
+                  className="h-9 text-xs"
+                />
+                <select
+                  value={stdPriority}
+                  onChange={(e) => setStdPriority(e.target.value as "LOW" | "MEDIUM" | "HIGH")}
+                  className="h-9 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                >
+                  <option value="LOW">ความสำคัญ: ต่ำ</option>
+                  <option value="MEDIUM">ความสำคัญ: ปานกลาง</option>
+                  <option value="HIGH">ความสำคัญ: สูง</option>
+                </select>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={addingStd}
+                  className="h-9 bg-violet-600 text-white hover:bg-violet-700"
+                >
+                  {addingStd ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Plus className="mr-1 h-4 w-4" /> เพิ่ม</>}
+                </Button>
+              </div>
+            </form>
+
+            {loadingStd ? (
+              <div className="flex justify-center py-6">
+                <Loader2 className="h-5 w-5 animate-spin text-violet-500" />
+              </div>
+            ) : stdTasks.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border/70 py-6 text-center text-xs text-muted-foreground">
+                ยังไม่มีงานมาตรฐานรายวัน
+              </p>
+            ) : (
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {stdTasks.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-background/80 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{t.title}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        ทุกวัน{t.dueTime ? ` · ${t.dueTime} น.` : ""} ·{" "}
+                        {t.priority === "HIGH" ? "สูง" : t.priority === "LOW" ? "ต่ำ" : "ปานกลาง"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="ลบ"
+                      onClick={() => handleDeleteStandard(t.id)}
+                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-rose-500"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Forms Dialogs */}
       <Dialog open={openAdd} onOpenChange={(v) => { setOpenAdd(v); if(!v) setEditTask(null); }}>

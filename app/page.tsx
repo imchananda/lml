@@ -302,33 +302,33 @@ export default async function HomeHubPage() {
           </div>
 
           {/* 2x2 Thumb-friendly Quick Actions on Mobile */}
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
             <Link
               href="/finance/transactions"
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition active:scale-[0.98] hover:bg-emerald-700"
+              className="flex min-h-[52px] touch-manipulation select-none items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition active:scale-[0.97] hover:bg-emerald-700"
             >
-              <Plus className="h-4 w-4 shrink-0" />
+              <Plus className="h-4.5 w-4.5 shrink-0" />
               <span>รายรับ-จ่าย</span>
             </Link>
             <Link
               href="/todo"
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-background px-3.5 py-2 text-xs font-semibold text-foreground transition active:scale-[0.98] hover:bg-muted"
+              className="flex min-h-[52px] touch-manipulation select-none items-center justify-center gap-2 rounded-2xl border border-border/70 bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition active:scale-[0.97] hover:bg-muted"
             >
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-violet-500" />
+              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-violet-500" />
               <span>เพิ่มงาน</span>
             </Link>
             <Link
               href="/health/calories"
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-background px-3.5 py-2 text-xs font-semibold text-foreground transition active:scale-[0.98] hover:bg-muted"
+              className="flex min-h-[52px] touch-manipulation select-none items-center justify-center gap-2 rounded-2xl border border-border/70 bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition active:scale-[0.97] hover:bg-muted"
             >
-              <Flame className="h-4 w-4 shrink-0 text-amber-500" />
+              <Flame className="h-4.5 w-4.5 shrink-0 text-amber-500" />
               <span>จดมื้ออาหาร</span>
             </Link>
             <Link
               href="/study/progress"
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-background px-3.5 py-2 text-xs font-semibold text-foreground transition active:scale-[0.98] hover:bg-muted"
+              className="flex min-h-[52px] touch-manipulation select-none items-center justify-center gap-2 rounded-2xl border border-border/70 bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition active:scale-[0.97] hover:bg-muted"
             >
-              <BookOpen className="h-4 w-4 shrink-0 text-sky-500" />
+              <BookOpen className="h-4.5 w-4.5 shrink-0 text-sky-500" />
               <span>จดการอ่าน</span>
             </Link>
           </div>
@@ -479,10 +479,10 @@ export default async function HomeHubPage() {
 
             <Link
               href="/finance"
-              className="mt-3.5 flex min-h-[40px] items-center justify-between border-t border-border/50 pt-2.5 text-xs font-semibold text-emerald-600 active:opacity-70 dark:text-emerald-400"
+              className="mt-3.5 flex min-h-[48px] touch-manipulation items-center justify-between border-t border-border/50 pt-2.5 text-sm font-semibold text-emerald-600 active:opacity-70 dark:text-emerald-400"
             >
               <span>เปิดหน้าการเงิน</span>
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4.5 w-4.5" />
             </Link>
           </div>
 
@@ -550,10 +550,10 @@ export default async function HomeHubPage() {
 
             <Link
               href="/health"
-              className="mt-3.5 flex min-h-[40px] items-center justify-between border-t border-border/50 pt-2.5 text-xs font-semibold text-amber-600 active:opacity-70 dark:text-amber-400"
+              className="mt-3.5 flex min-h-[48px] touch-manipulation items-center justify-between border-t border-border/50 pt-2.5 text-sm font-semibold text-amber-600 active:opacity-70 dark:text-amber-400"
             >
               <span>เปิดหน้าสุขภาพ</span>
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4.5 w-4.5" />
             </Link>
           </div>
 
@@ -623,10 +623,10 @@ export default async function HomeHubPage() {
 
             <Link
               href="/study"
-              className="mt-3.5 flex min-h-[40px] items-center justify-between border-t border-border/50 pt-2.5 text-xs font-semibold text-sky-600 active:opacity-70 dark:text-sky-400"
+              className="mt-3.5 flex min-h-[48px] touch-manipulation items-center justify-between border-t border-border/50 pt-2.5 text-sm font-semibold text-sky-600 active:opacity-70 dark:text-sky-400"
             >
               <span>เปิดหน้าการเรียน</span>
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4.5 w-4.5" />
             </Link>
           </div>
 
@@ -682,10 +682,10 @@ export default async function HomeHubPage() {
 
             <Link
               href="/todo"
-              className="mt-3.5 flex min-h-[40px] items-center justify-between border-t border-border/50 pt-2.5 text-xs font-semibold text-violet-600 active:opacity-70 dark:text-violet-400"
+              className="mt-3.5 flex min-h-[48px] touch-manipulation items-center justify-between border-t border-border/50 pt-2.5 text-sm font-semibold text-violet-600 active:opacity-70 dark:text-violet-400"
             >
               <span>จัดการงานวันนี้</span>
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4.5 w-4.5" />
             </Link>
           </div>
         </div>
