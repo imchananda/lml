@@ -59,9 +59,10 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="เมนูหลัก"
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-[100] border-t border-border/70 bg-background/95 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)]"
+      style={{ bottom: "max(14px, calc(env(safe-area-inset-bottom) + 8px))" }}
+      className="pointer-events-auto fixed inset-x-3 z-[200] mx-auto max-w-md rounded-2xl border border-border/80 bg-card shadow-2xl shadow-black/15 md:hidden"
     >
-      <div className="mx-auto grid h-[74px] max-w-lg grid-cols-5 items-stretch px-1">
+      <div className="grid h-[64px] grid-cols-5 items-stretch px-1">
         {navItems.map((item) => {
           const active = item.match(pathname)
           const Icon = item.icon
@@ -70,13 +71,13 @@ export function MobileBottomNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex h-full min-h-[60px] w-full touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] font-medium transition-transform active:scale-95 active:bg-muted/60",
+                "relative flex h-full w-full cursor-pointer touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium",
                 active ? item.activeClass : "text-muted-foreground"
               )}
             >
               <span
                 className={cn(
-                  "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
+                  "flex h-8 w-12 items-center justify-center rounded-full",
                   active ? item.pillClass : "bg-transparent"
                 )}
               >

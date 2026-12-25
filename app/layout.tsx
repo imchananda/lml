@@ -44,7 +44,7 @@ export default function RootLayout({
             <AppLockProvider>
               <div className="flex w-full flex-1 flex-col relative">
                 <TopBar />
-                <main className="flex-1 px-3.5 py-4 pb-28 sm:px-6 md:p-8 md:pb-8">
+                <main className="flex-1 px-3.5 py-4 pb-32 sm:px-6 md:p-8 md:pb-8">
                   {children}
                 </main>
               </div>
