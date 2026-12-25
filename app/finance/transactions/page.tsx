@@ -810,28 +810,28 @@ export default function TransactionsPage() {
         </div>
       </div>
 
-      {/* Search & Filter Chips */}
+      {/* Search & Filter Bar */}
       <Card className="border-border/60 bg-card/90 shadow-sm">
         <CardContent className="space-y-3 p-3.5 sm:p-4">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               placeholder="ค้นหาชื่อรายการ หมวดหมู่ หรือรายการย่อย..."
-              className="h-10 pl-9"
+              className="h-11 rounded-xl border-border/60 bg-muted/35 pl-10 pr-4 text-sm shadow-none transition focus-visible:bg-background focus-visible:ring-emerald-500/35"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* Type filter */}
-            <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {/* Type segmented filter */}
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border/50 bg-muted/60 p-1">
               {(
                 [
-                  { id: "all", label: "ทั้งหมด" },
-                  { id: "income", label: "รายรับ" },
-                  { id: "expense", label: "รายจ่าย" },
+                  { id: "all", label: "ทั้งหมด", active: "bg-background text-foreground shadow-sm" },
+                  { id: "income", label: "รายรับ", active: "bg-emerald-600 text-white shadow-sm" },
+                  { id: "expense", label: "รายจ่าย", active: "bg-rose-500 text-white shadow-sm" },
                 ] as const
               ).map((opt) => (
                 <button
@@ -839,10 +839,10 @@ export default function TransactionsPage() {
                   type="button"
                   onClick={() => setTypeFilter(opt.id)}
                   className={cn(
-                    "rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                    "min-h-[36px] touch-manipulation rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
                     typeFilter === opt.id
-                      ? "bg-emerald-600 text-white shadow-sm"
-                      : "bg-muted text-muted-foreground hover:text-foreground"
+                      ? opt.active
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {opt.label}
@@ -850,13 +850,13 @@ export default function TransactionsPage() {
               ))}
             </div>
 
-            {/* Status filter */}
-            <div className="flex flex-wrap gap-1.5">
+            {/* Status segmented filter */}
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border/50 bg-muted/60 p-1">
               {(
                 [
-                  { id: "all", label: "ทุกสถานะ" },
-                  { id: "pending", label: "ยังไม่เช็ก" },
-                  { id: "settled", label: "รับ/จ่ายแล้ว" },
+                  { id: "all", label: "ทุกสถานะ", active: "bg-background text-foreground shadow-sm" },
+                  { id: "pending", label: "ยังไม่เช็ก", active: "bg-amber-500 text-white shadow-sm" },
+                  { id: "settled", label: "รับ/จ่ายแล้ว", active: "bg-emerald-600 text-white shadow-sm" },
                 ] as const
               ).map((opt) => (
                 <button
@@ -864,10 +864,10 @@ export default function TransactionsPage() {
                   type="button"
                   onClick={() => setStatusFilter(opt.id)}
                   className={cn(
-                    "rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                    "min-h-[36px] touch-manipulation rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
                     statusFilter === opt.id
-                      ? "bg-foreground text-background shadow-sm"
-                      : "bg-muted text-muted-foreground hover:text-foreground"
+                      ? opt.active
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {opt.label}
