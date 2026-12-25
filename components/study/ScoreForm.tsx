@@ -102,18 +102,20 @@ export function ScoreForm({
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="subjectId">วิชาเรียน *</Label>
-          <Select value={subjectId} onValueChange={(val) => setSubjectId(val || "")}>
-            <SelectTrigger id="subjectId">
-              <SelectValue placeholder="เลือกวิชาเรียน" />
-            </SelectTrigger>
-            <SelectContent>
-              {subjects.map(subj => (
-                <SelectItem key={subj.id} value={subj.id}>{subj.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="subjectId" className="text-xs font-semibold">วิชาเรียน *</Label>
+          <select
+            id="subjectId"
+            value={subjectId}
+            onChange={(e) => setSubjectId(e.target.value)}
+            required
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <option value="">เลือกวิชาเรียน</option>
+            {subjects.map((subj) => (
+              <option key={subj.id} value={subj.id}>{subj.name}</option>
+            ))}
+          </select>
         </div>
         <div className="space-y-2">
           <Label htmlFor="date">วันที่สอบ</Label>

@@ -138,19 +138,19 @@ export function BookForm({
           <Label htmlFor="author">ผู้แต่ง (Author)</Label>
           <Input id="author" value={author} onChange={e => setAuthor(e.target.value)} placeholder="e.g. Thomas H. Cormen" />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="subjectId">วิชาเรียน (Subject)</Label>
-          <Select value={subjectId} onValueChange={(val) => setSubjectId(val || "none")}>
-            <SelectTrigger id="subjectId">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">ไม่ระบุวิชา (None)</SelectItem>
-              {subjects.map(subj => (
-                <SelectItem key={subj.id} value={subj.id}>{subj.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="subjectId" className="text-xs font-semibold">วิชาเรียน</Label>
+          <select
+            id="subjectId"
+            value={subjectId}
+            onChange={(e) => setSubjectId(e.target.value || "none")}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <option value="none">ไม่ระบุวิชา</option>
+            {subjects.map((subj) => (
+              <option key={subj.id} value={subj.id}>{subj.name}</option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -166,32 +166,32 @@ export function BookForm({
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="status">สถานะการอ่าน</Label>
-          <Select value={status} onValueChange={(val: any) => setStatus(val)}>
-            <SelectTrigger id="status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="NOT_STARTED">ยังไม่ได้เริ่ม (Not Started)</SelectItem>
-              <SelectItem value="READING">กำลังอ่าน (Reading)</SelectItem>
-              <SelectItem value="COMPLETED">อ่านจบแล้ว (Completed)</SelectItem>
-              <SelectItem value="ON_HOLD">ดองไว้ก่อน (On Hold)</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="status" className="text-xs font-semibold">สถานะการอ่าน</Label>
+          <select
+            id="status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as typeof status)}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <option value="NOT_STARTED">ยังไม่ได้เริ่ม</option>
+            <option value="READING">กำลังอ่าน</option>
+            <option value="COMPLETED">อ่านจบแล้ว</option>
+            <option value="ON_HOLD">พักไว้ก่อน</option>
+          </select>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="priority">ความสำคัญ (Priority)</Label>
-          <Select value={priority} onValueChange={(val: any) => setPriority(val)}>
-            <SelectTrigger id="priority">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="LOW">ต่ำ (Low)</SelectItem>
-              <SelectItem value="MEDIUM">ปานกลาง (Medium)</SelectItem>
-              <SelectItem value="HIGH">สูง (High)</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="priority" className="text-xs font-semibold">ความสำคัญ</Label>
+          <select
+            id="priority"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as typeof priority)}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <option value="LOW">ต่ำ</option>
+            <option value="MEDIUM">ปานกลาง</option>
+            <option value="HIGH">สูง</option>
+          </select>
         </div>
       </div>
 

@@ -72,15 +72,6 @@ export function TaskItem({ task, onToggleStatus, onEdit, onDelete }: TaskProps) 
             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${pConfig.bg} ${pConfig.text}`}>
               {pConfig.label}
             </span>
-
-            {task.category && (
-              <span 
-                className="text-[9px] font-bold px-1.5 py-0.5 rounded text-white/90"
-                style={{ backgroundColor: task.category.color + "bf" }}
-              >
-                {task.category.name}
-              </span>
-            )}
           </div>
         </div>
       </div>

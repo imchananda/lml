@@ -211,19 +211,19 @@ export function CalorieForm({
             <Label htmlFor="date">วันที่กิน</Label>
             <Input id="date" name="date" type="date" required defaultValue={defaultDate} />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="mealType">มื้ออาหาร</Label>
-            <Select value={mealType} onValueChange={(val: any) => setMealType(val)}>
-              <SelectTrigger id="mealType">
-                <SelectValue placeholder="เลือกมื้ออาหาร" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="BREAKFAST">มื้อเช้า (Breakfast)</SelectItem>
-                <SelectItem value="LUNCH">มื้อกลางวัน (Lunch)</SelectItem>
-                <SelectItem value="DINNER">มื้อเย็น (Dinner)</SelectItem>
-                <SelectItem value="SNACK">ของว่าง (Snack)</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="space-y-1.5">
+            <Label htmlFor="mealType" className="text-xs font-semibold">มื้ออาหาร</Label>
+            <select
+              id="mealType"
+              value={mealType}
+              onChange={(e) => setMealType(e.target.value as typeof mealType)}
+              className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+            >
+              <option value="BREAKFAST">มื้อเช้า</option>
+              <option value="LUNCH">มื้อกลางวัน</option>
+              <option value="DINNER">มื้อเย็น</option>
+              <option value="SNACK">ของว่าง</option>
+            </select>
           </div>
         </div>
 

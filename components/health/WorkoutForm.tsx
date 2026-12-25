@@ -4,7 +4,6 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
 
@@ -32,8 +31,8 @@ export function WorkoutForm({
   const [workoutType, setWorkoutType] = useState<WorkoutLog["workoutType"]>(initialData?.workoutType || "CARDIO")
 
   const defaultDate = initialData?.date
-    ? new Date(initialData.date).toISOString().split('T')[0]
-    : new Date().toISOString().split('T')[0]
+    ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(initialData.date))
+    : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date())
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -80,20 +79,20 @@ export function WorkoutForm({
           <Label htmlFor="date">วันที่ออกกำลังกาย</Label>
           <Input id="date" name="date" type="date" required defaultValue={defaultDate} />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="workoutType">ประเภทกิจกรรม</Label>
-          <Select value={workoutType} onValueChange={(val: any) => setWorkoutType(val)}>
-            <SelectTrigger id="workoutType">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="CARDIO">คาร์ดิโอ (Cardio)</SelectItem>
-              <SelectItem value="STRENGTH">เวทเทรนนิ่ง (Strength)</SelectItem>
-              <SelectItem value="FLEXIBILITY">ยืดเหยียด/โยคะ (Flexibility)</SelectItem>
-              <SelectItem value="SPORTS">กีฬา (Sports)</SelectItem>
-              <SelectItem value="OTHER">อื่นๆ (Other)</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="workoutType" className="text-xs font-semibold">ประเภทกิจกรรม</Label>
+          <select
+            id="workoutType"
+            value={workoutType}
+            onChange={(e) => setWorkoutType(e.target.value as WorkoutLog["workoutType"])}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+          >
+            <option value="CARDIO">คาร์ดิโอ</option>
+            <option value="STRENGTH">เวทเทรนนิ่ง</option>
+            <option value="FLEXIBILITY">ยืดเหยียด / โยคะ</option>
+            <option value="SPORTS">กีฬา</option>
+            <option value="OTHER">อื่นๆ</option>
+          </select>
         </div>
       </div>
 

@@ -270,15 +270,17 @@ export default function SettingsPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="grid gap-2 pt-2">
-                    <Label>สกุลเงินหลัก (Currency)</Label>
-                    <Select name="currency" defaultValue={data.currency || "THB"}>
-                      <SelectTrigger className="w-[200px]"><SelectValue placeholder="เลือกสกุลเงิน" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="THB">THB - Thai Baht (฿)</SelectItem>
-                        <SelectItem value="USD">USD - US Dollar ($)</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  <div className="grid gap-1.5 pt-2">
+                    <Label htmlFor="currency" className="text-xs font-semibold">สกุลเงินหลัก</Label>
+                    <select
+                      id="currency"
+                      name="currency"
+                      defaultValue={data.currency || "THB"}
+                      className="flex h-10 w-full max-w-[220px] rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                    >
+                      <option value="THB">THB - บาทไทย (฿)</option>
+                      <option value="USD">USD - ดอลลาร์สหรัฐ ($)</option>
+                    </select>
                   </div>
                   <Button type="submit" disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 shadow-md">
                     {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} บันทึกการตั้งค่า

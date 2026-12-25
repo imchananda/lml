@@ -35,14 +35,26 @@ model User {
   taxProfiles       TaxProfile[]
   aiInsights        AiInsight[]
 
-  // Health Module (NEW)
-  healthProfile     HealthProfile?
-  bodyMetrics       BodyMetric[]
-  bodyMeasurements  BodyMeasurement[]
-  calorieLogs       CalorieLog[]
-  workoutLogs       WorkoutLog[]
-  healthGoals       HealthGoal[]
-  foodItems         FoodItem[]
+  // Health Module
+  healthProfile             HealthProfile?
+  bodyMetrics               BodyMetric[]
+  bodyMeasurements          BodyMeasurement[]
+  calorieLogs               CalorieLog[]
+  workoutLogs               WorkoutLog[]
+  healthGoals               HealthGoal[]
+  foodItems                 FoodItem[]
+  healthConditions          HealthCondition[]
+  healthChecklistTemplates  HealthChecklistTemplate[]
+  healthChecklistLogs       HealthChecklistLog[]
+  waterLogs                 WaterLog[]
+  sleepLogs                 SleepLog[]
+  medications               Medication[]
+  medicationLogs            MedicationLog[]
+  symptomTemplates          SymptomTemplate[]
+  symptomLogs               SymptomLog[]
+  medicalRecords            MedicalRecord[]
+  medicalAppointments       MedicalAppointment[]
+  healthAlertRules          HealthAlertRule[]
 
   // Study Module (NEW)
   studyExams        StudyExam[]
@@ -476,15 +488,23 @@ enum CreditBureauStatus {
 // ══════════════════════ HEALTH MODULE ══════════════════════
 
 model HealthProfile {
-  id              String        @id @default(cuid())
-  heightCm        Float         // ส่วนสูง (cm)
-  gender          Gender        @default(MALE)
-  activityLevel   ActivityLevel @default(MODERATE)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id               String        @id @default(cuid())
+  heightCm         Float         // ส่วนสูง (cm)
+  gender           Gender        @default(MALE)
+  activityLevel    ActivityLevel @default(MODERATE)
+  waterGoalMl      Int           @default(2000)
+  waterLimitMl     Int?          // ข้อจำกัดการดื่มน้ำตามคำแนะนำแพทย์ (ถ้ามี)
+  sleepGoalMinutes Int           @default(450) // 7.5 ชั่วโมง
+  wakeTime         String?       @default("05:15")
+  currentBedtime   String?       @default("00:00")
+  targetBedtime    String?       @default("22:00")
+  dailyRoutine     Json?         // ตารางชีวิตประจำวัน (แก้ไขได้)
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
-  userId          String        @unique
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           String        @unique
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("health_profiles")
 }
@@ -620,6 +640,244 @@ enum HealthGoalType {
   MAINTAIN
   BODY_FAT_REDUCTION
   MUSCLE_GAIN
+}
+
+// ── Personal Health Management Extensions (Additive Only) ──
+
+model HealthCondition {
+  id          String   @id @default(cuid())
+  name        String   // เช่น ริดสีดวงทวาร, ท้องผูก, กรดไหลย้อน, ปวดหลัง/สะโพก
+  onsetNote   String?  // เช่น เป็นมา 2-3 ปี
+  status      String   @default("MONITORING") // MONITORING | ACTIVE | RESOLVED
+  isConfirmed Boolean  @default(false) // ยืนยันโดยแพทย์แล้วหรือไม่
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId             String
+  user               User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checklistTemplates HealthChecklistTemplate[]
+
+  @@index([userId])
+  @@map("health_conditions")
+}
+
+model HealthChecklistTemplate {
+  id            String   @id @default(cuid())
+  title         String
+  scheduledTime String?  // เช่น "05:15"
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  isDaily       Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  conditionId String?
+  condition   HealthCondition?     @relation(fields: [conditionId], references: [id], onDelete: SetNull)
+  userId      String
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs        HealthChecklistLog[]
+
+  @@index([userId, isActive])
+  @@map("health_checklist_templates")
+}
+
+model HealthChecklistLog {
+  id          String   @id @default(cuid())
+  dateKey     String   // "YYYY-MM-DD" (Asia/Bangkok)
+  status      String   @default("DONE") // PENDING | DONE | SKIPPED | NOT_NEEDED
+  completedAt DateTime?
+  note        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  templateId String
+  template   HealthChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, dateKey])
+  @@index([userId, dateKey])
+  @@map("health_checklist_logs")
+}
+
+model WaterLog {
+  id        String   @id @default(cuid())
+  amountMl  Int
+  dateKey   String   // "YYYY-MM-DD" (Asia/Bangkok)
+  loggedAt  DateTime @default(now())
+  note      String?
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dateKey])
+  @@map("water_logs")
+}
+
+model SleepLog {
+  id                String    @id @default(cuid())
+  dateKey           String    // "YYYY-MM-DD" (Asia/Bangkok) ของวันตื่นนอน
+  isNap             Boolean   @default(false)
+  bedTime           DateTime?
+  sleepTime         DateTime?
+  wakeTime          DateTime?
+  durationMinutes   Int
+  quality           Int?      // 1-5
+  daytimeSleepiness Int?      // 1-5
+  note              String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dateKey])
+  @@map("sleep_logs")
+}
+
+model Medication {
+  id             String    @id @default(cuid())
+  name           String
+  dosage         Float
+  unit           String    // mg, ml, ซอง, เม็ด
+  scheduleType   String    @default("SCHEDULED") // SCHEDULED | PRN
+  timesJson      Json?     // เช่น ["06:00", "18:30"]
+  instructions   String?
+  precautionNote String?   // เช่น เว้นจากยาอื่นอย่างน้อย 2 ชั่วโมง
+  startDate      DateTime?
+  endDate        DateTime?
+  isActive       Boolean   @default(true)
+  labelImageUrl  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  userId String
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs   MedicationLog[]
+
+  @@index([userId, isActive])
+  @@map("medications")
+}
+
+model MedicationLog {
+  id           String   @id @default(cuid())
+  dateKey      String   // "YYYY-MM-DD" (Asia/Bangkok)
+  scheduledKey String?  // เช่น "เช้า", "เย็น", "ก่อนนอน" หรือ "PRN"
+  takenAt      DateTime @default(now())
+  status       String   @default("TAKEN") // TAKEN | SKIPPED
+  sideEffect   String?
+  note         String?
+  createdAt    DateTime @default(now())
+
+  medicationId String
+  medication   Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dateKey])
+  @@index([medicationId, dateKey])
+  @@map("medication_logs")
+}
+
+model SymptomTemplate {
+  id          String   @id @default(cuid())
+  categoryKey String   // BOWEL_HEMORRHOID | GERD_THROAT | BACK_HIP | CUSTOM_*
+  name        String
+  description String?
+  fieldsJson  Json?    // Configurable fields schema
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs   SymptomLog[]
+
+  @@index([userId, isActive])
+  @@map("symptom_templates")
+}
+
+model SymptomLog {
+  id          String   @id @default(cuid())
+  categoryKey String   // BOWEL_HEMORRHOID | GERD_THROAT | BACK_HIP | CUSTOM_*
+  dateKey     String   // "YYYY-MM-DD" (Asia/Bangkok)
+  loggedAt    DateTime @default(now())
+  severity    Int?     // 0-10
+  dataJson    Json?    // Flexible structured fields
+  note        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  templateId String?
+  template   SymptomTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dateKey])
+  @@index([userId, categoryKey])
+  @@map("symptom_logs")
+}
+
+model MedicalRecord {
+  id            String   @id @default(cuid())
+  recordType    String   // VISIT | LAB | BLOOD_PRESSURE | HISTORY | TREATMENT
+  title         String
+  recordedAt    DateTime @default(now())
+  facility      String?
+  doctor        String?
+  systolic      Int?
+  diastolic     Int?
+  pulse         Int?
+  labValuesJson Json?    // [{ name, value, unit, refRange }]
+  attachmentUrl String?
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, recordedAt])
+  @@map("medical_records")
+}
+
+model MedicalAppointment {
+  id            String   @id @default(cuid())
+  title         String
+  appointmentAt DateTime
+  facility      String?
+  doctor        String?
+  purpose       String?
+  status        String   @default("UPCOMING") // UPCOMING | COMPLETED | CANCELLED
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, appointmentAt])
+  @@map("medical_appointments")
+}
+
+model HealthAlertRule {
+  id             String   @id @default(cuid())
+  ruleKey        String
+  label          String
+  isEnabled      Boolean  @default(true)
+  thresholdValue Float?
+  windowDays     Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, ruleKey])
+  @@map("health_alert_rules")
 }
 
 

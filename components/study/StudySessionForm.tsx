@@ -122,19 +122,19 @@ export function StudySessionForm({
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="subjectId">วิชาเรียน (Subject)</Label>
-          <Select value={subjectId} onValueChange={(val) => setSubjectId(val || "none")}>
-            <SelectTrigger id="subjectId">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">ไม่ระบุวิชา (None)</SelectItem>
-              {subjects.map(subj => (
-                <SelectItem key={subj.id} value={subj.id}>{subj.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="subjectId" className="text-xs font-semibold">วิชาเรียน</Label>
+          <select
+            id="subjectId"
+            value={subjectId}
+            onChange={(e) => setSubjectId(e.target.value || "none")}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <option value="none">ไม่ระบุวิชา</option>
+            {subjects.map((subj) => (
+              <option key={subj.id} value={subj.id}>{subj.name}</option>
+            ))}
+          </select>
         </div>
         <div className="space-y-2">
           <Label htmlFor="pagesRead">หน้าที่อ่านได้ (Pages Read)</Label>
@@ -155,19 +155,19 @@ export function StudySessionForm({
           <Label htmlFor="bookId" className="text-xs text-sky-500 font-bold block mb-1">
             อัปเดตความคืบหน้าของหนังสือด้วย? (Optional)
           </Label>
-          <Select value={bookId} onValueChange={(val) => setBookId(val || "none")}>
-            <SelectTrigger id="bookId" className="h-9 border-sky-500/20 bg-transparent text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="text-xs">
-              <SelectItem value="none">ไม่ระบุหนังสือ (None)</SelectItem>
-              {books.map(b => (
-                <SelectItem key={b.id} value={b.id}>
-                  {b.title} (หน้า {b.currentPage}/{b.totalPages})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <select
+            id="bookId"
+            value={bookId}
+            onChange={(e) => setBookId(e.target.value || "none")}
+            className="flex h-9 w-full min-w-0 rounded-md border border-sky-500/30 bg-background px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <option value="none">ไม่ระบุหนังสือ</option>
+            {books.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title} (หน้า {b.currentPage}/{b.totalPages})
+              </option>
+            ))}
+          </select>
           {bookId !== "none" && pagesRead && (
             <p className="text-[10px] text-sky-400 mt-1 italic">
               * การกระทำนี้จะเพิ่มหน้าที่อ่านเข้าหนังสือ {books.find(b => b.id === bookId)?.title} ทันที +{pagesRead} หน้า

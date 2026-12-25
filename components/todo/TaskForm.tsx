@@ -1,18 +1,11 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
-
-type Category = {
-  id: string
-  name: string
-  color: string
-}
 
 type TaskData = {
   id?: string
@@ -27,49 +20,37 @@ type TaskData = {
   recurFrequency?: "DAILY" | "WEEKLY" | "MONTHLY" | null
 }
 
+function formatBkkDateInput(date?: Date | string) {
+  const d = date ? new Date(date) : new Date()
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(d)
+}
+
 export function TaskForm({
   onSuccess,
   initialData,
-  selectedDate
+  selectedDate,
 }: {
   onSuccess?: () => void
   initialData?: TaskData | null
   selectedDate?: string
 }) {
   const [loading, setLoading] = useState(false)
-  const [categories, setCategories] = useState<Category[]>([])
-  
-  // Form States
+
   const [title, setTitle] = useState(initialData?.title || "")
   const [description, setDescription] = useState(initialData?.description || "")
   const [dueTime, setDueTime] = useState(initialData?.dueTime || "")
   const [priority, setPriority] = useState<TaskData["priority"]>(initialData?.priority || "MEDIUM")
   const [status, setStatus] = useState<TaskData["status"]>(initialData?.status || "PENDING")
-  const [categoryId, setCategoryId] = useState<string>(initialData?.categoryId || "none")
   const [isRecurring, setIsRecurring] = useState(initialData?.isRecurring || false)
   const [recurFrequency, setRecurFrequency] = useState<string>(initialData?.recurFrequency || "DAILY")
 
   const defaultDate = initialData?.date
-    ? new Date(initialData.date).toISOString().split('T')[0]
-    : selectedDate || new Date().toISOString().split('T')[0]
-
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const res = await fetch("/api/todo/categories")
-        if (res.ok) {
-          setCategories(await res.json())
-        }
-      } catch (e) {
-        console.error(e)
-      }
-    }
-    fetchCategories()
-  }, [])
+    ? formatBkkDateInput(initialData.date)
+    : selectedDate || formatBkkDateInput()
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (!title) {
+    if (!title.trim()) {
       toast.error("กรุณาระบุชื่อรายการงาน")
       return
     }
@@ -83,20 +64,20 @@ export function TaskForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: initialData?.id,
-          title,
-          description: description || null,
+          title: title.trim(),
+          description: description.trim() || null,
           date: fd.get("date"),
           dueTime: dueTime || null,
           priority,
           status,
-          categoryId: categoryId === "none" ? null : categoryId,
+          categoryId: null,
           isRecurring,
-          recurFrequency: isRecurring ? recurFrequency : null
-        })
+          recurFrequency: isRecurring ? recurFrequency : null,
+        }),
       })
 
       if (!res.ok) throw new Error()
-      toast.success(initialData ? "อัปเดตงานสำเร็จ!" : "เพิ่มงานใหม่เข้าลิตส์แล้ว! ✅")
+      toast.success(initialData ? "อัปเดตงานสำเร็จ" : "เพิ่มงานใหม่แล้ว")
       if (onSuccess) onSuccess()
     } catch {
       toast.error("บันทึกข้อมูลไม่สำเร็จ")
@@ -107,124 +88,127 @@ export function TaskForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4 pt-2">
-      <div className="space-y-2">
-        <Label htmlFor="title">ชื่องาน / รายการที่ต้องทำ *</Label>
-        <Input 
-          id="title" 
-          value={title} 
-          onChange={e => setTitle(e.target.value)} 
-          required 
-          placeholder="e.g. ส่งรายงานการประชุม, ไปวิ่งออกกำลังกาย..." 
+      <div className="space-y-1.5">
+        <Label htmlFor="title" className="text-xs font-semibold">
+          ชื่องาน *
+        </Label>
+        <Input
+          id="title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          required
+          placeholder="เช่น ส่งรายงานประชุม, ไปวิ่งออกกำลังกาย..."
+          className="h-10"
         />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="description">คำอธิบายเพิ่มเติม</Label>
-        <Input 
-          id="description" 
-          value={description} 
-          onChange={e => setDescription(e.target.value)} 
-          placeholder="ระบุโน้ตย่อหรือรายละเอียดงาน" 
+      <div className="space-y-1.5">
+        <Label htmlFor="description" className="text-xs font-semibold">
+          รายละเอียดเพิ่มเติม
+        </Label>
+        <Input
+          id="description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="โน้ตย่อหรือรายละเอียดงาน"
+          className="h-10"
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="date">วันที่ทำรายการ</Label>
-          <Input id="date" name="date" type="date" required defaultValue={defaultDate} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="date" className="text-xs font-semibold">
+            วันที่
+          </Label>
+          <Input id="date" name="date" type="date" required defaultValue={defaultDate} className="h-10" />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="dueTime">เวลาแจ้งเตือน (Due Time)</Label>
-          <Input 
-            id="dueTime" 
-            type="time" 
-            value={dueTime} 
-            onChange={e => setDueTime(e.target.value)} 
+        <div className="space-y-1.5">
+          <Label htmlFor="dueTime" className="text-xs font-semibold">
+            เวลาแจ้งเตือน (ไม่บังคับ)
+          </Label>
+          <Input
+            id="dueTime"
+            type="time"
+            value={dueTime}
+            onChange={(e) => setDueTime(e.target.value)}
+            className="h-10"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <div className="space-y-2 col-span-2">
-          <Label htmlFor="categoryId">หมวดหมู่งาน (Category)</Label>
-          <Select value={categoryId} onValueChange={(val) => setCategoryId(val || "none")}>
-            <SelectTrigger id="categoryId">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">ไม่ระบุหมวดหมู่ (None)</SelectItem>
-              {categories.map(cat => (
-                <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="priority">ความสำคัญ</Label>
-          <Select value={priority} onValueChange={(val: any) => setPriority(val)}>
-            <SelectTrigger id="priority">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="LOW">ต่ำ</SelectItem>
-              <SelectItem value="MEDIUM">ปกติ</SelectItem>
-              <SelectItem value="HIGH">สูง</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="priority" className="text-xs font-semibold">
+          ความสำคัญ
+        </Label>
+        <select
+          id="priority"
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as TaskData["priority"])}
+          className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40"
+        >
+          <option value="LOW">ต่ำ</option>
+          <option value="MEDIUM">ปานกลาง</option>
+          <option value="HIGH">สูง</option>
+        </select>
       </div>
 
       {initialData && (
-        <div className="space-y-2">
-          <Label htmlFor="status">สถานะงาน</Label>
-          <Select value={status} onValueChange={(val: any) => setStatus(val)}>
-            <SelectTrigger id="status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="PENDING">ยังไม่ทำ (Pending)</SelectItem>
-              <SelectItem value="IN_PROGRESS">กำลังดำเนินงาน (In Progress)</SelectItem>
-              <SelectItem value="COMPLETED">เสร็จสิ้นแล้ว (Completed)</SelectItem>
-              <SelectItem value="CANCELLED">ยกเลิก (Cancelled)</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="status" className="text-xs font-semibold">
+            สถานะงาน
+          </Label>
+          <select
+            id="status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as TaskData["status"])}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40"
+          >
+            <option value="PENDING">ยังไม่ทำ</option>
+            <option value="IN_PROGRESS">กำลังทำ</option>
+            <option value="COMPLETED">เสร็จแล้ว</option>
+            <option value="CANCELLED">ยกเลิก</option>
+          </select>
         </div>
       )}
 
       {/* Recurring Tasks Option */}
-      <div className="border border-white/5 p-3 rounded-xl bg-black/5 dark:bg-white/5 space-y-2">
-        <div className="flex items-center gap-2">
+      <div className="space-y-2 rounded-xl border border-border/60 bg-muted/40 p-3">
+        <label htmlFor="isRecurring" className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-foreground">
           <input
             id="isRecurring"
             type="checkbox"
             checked={isRecurring}
             onChange={(e) => setIsRecurring(e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500 bg-secondary"
+            className="h-4 w-4 rounded accent-violet-600"
           />
-          <Label htmlFor="isRecurring" className="text-xs font-bold text-muted-foreground cursor-pointer hover:text-foreground">
-            ตั้งเป็นงานที่เกิดซ้ำต่อเนื่อง (Recurring Task)
-          </Label>
-        </div>
+          ตั้งเป็นงานที่เกิดซ้ำต่อเนื่อง
+        </label>
         {isRecurring && (
-          <div className="pt-1 space-y-1">
-            <Label htmlFor="recurFrequency" className="text-[10px] uppercase font-bold text-muted-foreground">ความถี่ในการทำซ้ำ</Label>
-            <Select value={recurFrequency} onValueChange={(val) => setRecurFrequency(val || "DAILY")}>
-              <SelectTrigger id="recurFrequency" className="h-8 text-xs bg-transparent">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="text-xs">
-                <SelectItem value="DAILY">ทุกวัน (Daily)</SelectItem>
-                <SelectItem value="WEEKLY">ทุกสัปดาห์ (Weekly)</SelectItem>
-                <SelectItem value="MONTHLY">ทุกเดือน (Monthly)</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="space-y-1 pt-1">
+            <Label htmlFor="recurFrequency" className="text-[11px] font-medium text-muted-foreground">
+              ความถี่ในการทำซ้ำ
+            </Label>
+            <select
+              id="recurFrequency"
+              value={recurFrequency}
+              onChange={(e) => setRecurFrequency(e.target.value)}
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground"
+            >
+              <option value="DAILY">ทุกวัน</option>
+              <option value="WEEKLY">ทุกสัปดาห์</option>
+              <option value="MONTHLY">ทุกเดือน</option>
+            </select>
           </div>
         )}
       </div>
 
-      <Button type="submit" disabled={loading} className="w-full bg-violet-500 hover:bg-violet-600 dark:bg-violet-600 dark:hover:bg-violet-700 text-white h-12 rounded-xl shadow-lg mt-4 transition-all">
+      <Button
+        type="submit"
+        disabled={loading}
+        className="mt-2 h-11 w-full rounded-xl bg-violet-600 text-sm font-bold text-white shadow-md hover:bg-violet-700"
+      >
         {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        {initialData ? "บันทึกการแก้ไขรายการงาน" : "ยืนยันการเพิ่มงานลงในตาราง"}
+        {initialData ? "บันทึกการแก้ไข" : "เพิ่มงานลงรายการ"}
       </Button>
     </form>
   )

@@ -104,47 +104,47 @@ export function ScheduleForm({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="type">ประเภทกิจกรรม</Label>
-          <Select value={type} onValueChange={(val) => setType(val || "STUDY")}>
-            <SelectTrigger id="type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {scheduleTypes.map(t => (
-                <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="type" className="text-xs font-semibold">ประเภทกิจกรรม</Label>
+          <select
+            id="type"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            {scheduleTypes.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </select>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="isRecurring">ลักษณะตาราง</Label>
-          <Select value={isRecurring ? "recurring" : "onetime"} onValueChange={val => setIsRecurring(val === "recurring")}>
-            <SelectTrigger id="isRecurring">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="onetime">เฉพาะวันที่ (One-time)</SelectItem>
-              <SelectItem value="recurring">เป็นประจำทุกสัปดาห์ (Weekly)</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="isRecurring" className="text-xs font-semibold">ลักษณะตาราง</Label>
+          <select
+            id="isRecurring"
+            value={isRecurring ? "recurring" : "onetime"}
+            onChange={(e) => setIsRecurring(e.target.value === "recurring")}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <option value="onetime">เฉพาะวันที่</option>
+            <option value="recurring">เป็นประจำทุกสัปดาห์</option>
+          </select>
         </div>
       </div>
 
       {isRecurring ? (
-        <div className="space-y-2">
-          <Label htmlFor="dayOfWeek">วันที่ทำกิจกรรมประจำสัปดาห์</Label>
-          <Select value={dayOfWeek} onValueChange={(val) => setDayOfWeek(val || "1")}>
-            <SelectTrigger id="dayOfWeek">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {daysOfWeek.map(d => (
-                <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="dayOfWeek" className="text-xs font-semibold">วันที่ทำกิจกรรมประจำสัปดาห์</Label>
+          <select
+            id="dayOfWeek"
+            value={dayOfWeek}
+            onChange={(e) => setDayOfWeek(e.target.value || "1")}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            {daysOfWeek.map((d) => (
+              <option key={d.value} value={d.value}>{d.label}</option>
+            ))}
+          </select>
         </div>
       ) : (
         <div className="space-y-2">

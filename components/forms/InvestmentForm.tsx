@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
 
@@ -70,15 +69,18 @@ export function InvestmentForm({ onSuccess }: { onSuccess?: () => void }) {
       </div>
       <p className="text-xs text-muted-foreground">ระบุชื่อและสัญลักษณ์ตัวย่อของสินทรัพย์</p>
       
-      <div className="space-y-2 mt-2">
-        <Label>ประเภทสินทรัพย์ / Asset Type</Label>
-        <p className="text-xs text-muted-foreground">ระบบจะใช้จัดกลุ่มเพื่อคำนวณการกระจายความเสี่ยง</p>
-        <Select value={assetType} onValueChange={(val) => setAssetType(val || '')}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {assetTypes.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
+      <div className="space-y-1.5 mt-2">
+        <Label htmlFor="inv-assetType" className="text-xs font-semibold">ประเภทสินทรัพย์</Label>
+        <select
+          id="inv-assetType"
+          value={assetType}
+          onChange={(e) => setAssetType(e.target.value)}
+          className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+        >
+          {assetTypes.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">

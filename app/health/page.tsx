@@ -15,13 +15,32 @@ import { HealthGoalCard } from "@/components/health/HealthGoalCard"
 import { BodyMetricForm } from "@/components/health/BodyMetricForm"
 import { CalorieForm } from "@/components/health/CalorieForm"
 import { WorkoutForm } from "@/components/health/WorkoutForm"
+import { HealthOverviewPanel } from "@/components/health/management/HealthOverviewPanel"
+import { HealthDailyTab } from "@/components/health/management/HealthDailyTab"
+import { HealthSymptomsTab } from "@/components/health/management/HealthSymptomsTab"
+import { HealthMedicationTab } from "@/components/health/management/HealthMedicationTab"
+import { HealthCheckupTab } from "@/components/health/management/HealthCheckupTab"
+import { HealthAnalyticsTab } from "@/components/health/management/HealthAnalyticsTab"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
+
+const HEALTH_TABS = [
+  { id: "overview", label: "ภาพรวม" },
+  { id: "daily", label: "ประจำวัน" },
+  { id: "symptoms", label: "อาการ" },
+  { id: "medication", label: "ยา" },
+  { id: "checkup", label: "ประวัติตรวจ" },
+  { id: "analytics", label: "วิเคราะห์" },
+] as const
 
 export default function HealthDashboard() {
   const [data, setData] = useState<any>(null)
+  const [mgmt, setMgmt] = useState<any>(null)
+  const [mgmtDays, setMgmtDays] = useState<7 | 30 | 90>(7)
+  const [activeTab, setActiveTab] = useState<string>("overview")
+  const [settingUp, setSettingUp] = useState(false)
   const [loading, setLoading] = useState(true)
   const [profileLoading, setProfileLoading] = useState(false)
   
@@ -31,6 +50,13 @@ export default function HealthDashboard() {
   const [openWorkout, setOpenWorkout] = useState(false)
   const [openProfile, setOpenProfile] = useState(false)
   const [openCalorieHelp, setOpenCalorieHelp] = useState(false)
+
+  const fetchMgmt = useCallback(async (days = mgmtDays) => {
+    try {
+      const res = await fetch(`/api/health/management/summary?days=${days}`)
+      if (res.ok) setMgmt(await res.json())
+    } catch {}
+  }, [mgmtDays])
 
   const fetchSummary = useCallback(async () => {
     setLoading(true)
@@ -48,7 +74,22 @@ export default function HealthDashboard() {
 
   useEffect(() => {
     fetchSummary()
-  }, [fetchSummary])
+    fetchMgmt(mgmtDays)
+  }, [fetchSummary, fetchMgmt, mgmtDays])
+
+  const handleSetupStarter = async () => {
+    setSettingUp(true)
+    try {
+      const res = await fetch("/api/health/setup", { method: "POST" })
+      if (!res.ok) throw new Error()
+      toast.success("สร้างรายการตั้งต้นสุขภาพเรียบร้อยแล้ว")
+      await Promise.all([fetchSummary(), fetchMgmt(mgmtDays)])
+    } catch {
+      toast.error("สร้างรายการตั้งต้นไม่สำเร็จ (กรุณาตรวจสอบการอัปเดตฐานข้อมูล)")
+    } finally {
+      setSettingUp(false)
+    }
+  }
 
   const handleProfileSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -114,28 +155,32 @@ export default function HealthDashboard() {
                   <Label htmlFor="heightCm">ส่วนสูง (เซนติเมตร)</Label>
                   <Input id="heightCm" name="heightCm" type="number" required defaultValue={data?.height || 170} placeholder="e.g. 175" />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="gender">เพศกำเนิด</Label>
-                  <Select name="gender" defaultValue={data?.gender || "MALE"}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="MALE">ชาย (Male)</SelectItem>
-                      <SelectItem value="FEMALE">หญิง (Female)</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="space-y-1.5">
+                  <Label htmlFor="gender" className="text-xs font-semibold">เพศกำเนิด</Label>
+                  <select
+                    id="gender"
+                    name="gender"
+                    defaultValue={data?.gender || "MALE"}
+                    className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+                  >
+                    <option value="MALE">ชาย</option>
+                    <option value="FEMALE">หญิง</option>
+                  </select>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="activityLevel">ระดับกิจกรรมประจำวัน</Label>
-                  <Select name="activityLevel" defaultValue={data?.activityLevel || "MODERATE"}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="SEDENTARY">นั่งทำงานเป็นหลัก ไม่ค่อยออกกำลังกาย</SelectItem>
-                      <SelectItem value="LIGHT">ออกกำลังกายเบาๆ 1-3 วัน/สัปดาห์</SelectItem>
-                      <SelectItem value="MODERATE">ออกกำลังกายปานกลาง 3-5 วัน/สัปดาห์</SelectItem>
-                      <SelectItem value="ACTIVE">ออกกำลังกายหนัก 6-7 วัน/สัปดาห์</SelectItem>
-                      <SelectItem value="VERY_ACTIVE">ออกกำลังกายหนักมาก ทำงานที่ใช้แรงมาก</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="space-y-1.5">
+                  <Label htmlFor="activityLevel" className="text-xs font-semibold">ระดับกิจกรรมประจำวัน</Label>
+                  <select
+                    id="activityLevel"
+                    name="activityLevel"
+                    defaultValue={data?.activityLevel || "MODERATE"}
+                    className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+                  >
+                    <option value="SEDENTARY">นั่งทำงานเป็นหลัก ไม่ค่อยออกกำลังกาย</option>
+                    <option value="LIGHT">ออกกำลังกายเบาๆ 1-3 วัน/สัปดาห์</option>
+                    <option value="MODERATE">ออกกำลังกายปานกลาง 3-5 วัน/สัปดาห์</option>
+                    <option value="ACTIVE">ออกกำลังกายหนัก 6-7 วัน/สัปดาห์</option>
+                    <option value="VERY_ACTIVE">ออกกำลังกายหนักมาก ทำงานที่ใช้แรงมาก</option>
+                  </select>
                 </div>
                 <Button type="submit" disabled={profileLoading} className="w-full bg-amber-500 hover:bg-amber-600 text-white h-12 rounded-xl mt-4">
                   {profileLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -161,8 +206,63 @@ export default function HealthDashboard() {
         </div>
       </div>
 
-      {/* Main Aggregated Cards */}
-      <div className="grid gap-6 md:grid-cols-3">
+      {/* 6-Category Health Management Tabs */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border/60 bg-card/85 p-1.5 shadow-sm">
+        {HEALTH_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={cn(
+              "rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm",
+              activeTab === t.id
+                ? "bg-amber-600 text-white shadow-sm"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "daily" && (
+        <HealthDailyTab onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
+      )}
+
+      {activeTab === "symptoms" && (
+        <HealthSymptomsTab onChanged={() => fetchMgmt(mgmtDays)} />
+      )}
+
+      {activeTab === "medication" && (
+        <HealthMedicationTab onChanged={() => fetchMgmt(mgmtDays)} />
+      )}
+
+      {activeTab === "checkup" && (
+        <HealthCheckupTab onChanged={() => fetchMgmt(mgmtDays)} />
+      )}
+
+      {activeTab === "analytics" && (
+        <HealthAnalyticsTab
+          mgmt={mgmt}
+          days={mgmtDays}
+          onChangeDays={(d) => { setMgmtDays(d); fetchMgmt(d) }}
+        />
+      )}
+
+      {activeTab === "overview" && (
+        <HealthOverviewPanel
+          mgmt={mgmt}
+          bodySummary={data}
+          onSetupStarter={handleSetupStarter}
+          settingUp={settingUp}
+          onJumpTab={setActiveTab}
+        />
+      )}
+
+      {false && (
+        <>
+          {/* Existing Weight / BMI / Calorie / Workout Dashboard (preserved for reference) */}
+          <div className="grid gap-6 md:grid-cols-3">
         {/* 1. BMI Card */}
         <Card className="glass-card shadow-lg border-amber-500/10">
           <CardHeader className="pb-2">
@@ -571,6 +671,9 @@ export default function HealthDashboard() {
       </Card>
 
       {/* Calorie Help Dialog */}
+      </>
+      )}
+
       <Dialog open={openCalorieHelp} onOpenChange={setOpenCalorieHelp}>
         <DialogContent className="sm:max-w-[450px] glass-card border-white/10 text-left max-h-[85vh] overflow-y-auto">
           <DialogHeader>

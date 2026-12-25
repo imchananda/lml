@@ -4,127 +4,202 @@ import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2 } from "lucide-react"
+import { Loader2, ArrowDownRight, ArrowUpRight } from "lucide-react"
+import { toast } from "sonner"
 
-export function RecurringForm({ 
-  onSuccess, 
+export function RecurringForm({
+  onSuccess,
   defaultType = "INCOME",
-  initialData
-}: { 
+  initialData,
+}: {
   onSuccess: () => void
   defaultType?: "INCOME" | "EXPENSE"
   initialData?: any
 }) {
   const [loading, setLoading] = useState(false)
-  const [type, setType] = useState(initialData?.type || defaultType)
+  const [type, setType] = useState<"INCOME" | "EXPENSE">(initialData?.type || defaultType)
   const [freq, setFreq] = useState(initialData?.frequency || "MONTHLY")
-  const [categories, setCategories] = useState<{id: string, name: string, type: string}[]>([])
-  const [categoryId, setCategoryId] = useState(initialData?.categoryId || "")
+  const [categories, setCategories] = useState<{ id: string; name: string; type: string }[]>([])
+  const [categoryId, setCategoryId] = useState(initialData?.category?.id || initialData?.categoryId || "")
 
   const defaultName = initialData?.name || ""
   const defaultAmount = initialData?.amount || ""
   const defaultDayOfMonth = initialData?.dayOfMonth || ""
 
   useEffect(() => {
-    fetch('/api/finance/categories')
-      .then(r => r.json())
-      .then(cats => setCategories(cats))
+    fetch("/api/finance/categories")
+      .then((r) => r.json())
+      .then((cats) => {
+        if (Array.isArray(cats)) setCategories(cats)
+      })
       .catch(() => {})
   }, [])
 
-  const filteredCats = categories.filter(c => c.type === type)
-
-  // Clear category if type changes and selected category doesn't belong to the new type
-  useEffect(() => {
-    if (categoryId && !categories.find(c => c.id === categoryId && c.type === type)) {
-      setCategoryId("")
-    }
-  }, [type, categories, categoryId])
+  const filteredCats = categories.filter((c) => c.type === type)
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setLoading(true)
     const fd = new FormData(e.currentTarget)
     try {
-      const isEdit = !!initialData?.id
-      const res = await fetch('/api/finance/recurring', {
-        method: isEdit ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const isEdit = Boolean(initialData?.id)
+      const res = await fetch("/api/finance/recurring", {
+        method: isEdit ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: initialData?.id,
-          name: fd.get('name'),
-          amount: Number(fd.get('amount')),
+          name: String(fd.get("name") || "").trim(),
+          amount: Number(fd.get("amount")),
           type,
           frequency: freq,
-          dayOfMonth: fd.get('dayOfMonth') ? Number(fd.get('dayOfMonth')) : null,
-          categoryId: categoryId === "none" ? null : (categoryId || null)
+          dayOfMonth: fd.get("dayOfMonth") ? Number(fd.get("dayOfMonth")) : null,
+          categoryId: categoryId || null,
         }),
       })
       if (!res.ok) throw new Error()
       onSuccess()
-    } catch {}
-    setLoading(false)
+    } catch {
+      toast.error("บันทึกรายการไม่สำเร็จ กรุณาลองใหม่")
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 pt-4">
-      <div className="space-y-2">
-        <Label>ชื่อรายการ / Name</Label>
-        <p className="text-xs text-muted-foreground">ระบุชื่อรายการ (เช่น เงินเดือนบริษัท A, ค่าเช่าบ้าน)</p>
-        <Input name="name" required defaultValue={defaultName} placeholder="e.g. Main Salary" />
+    <form onSubmit={onSubmit} className="space-y-4 pt-2">
+      {/* Type Toggle */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setType("EXPENSE")
+            setCategoryId("")
+          }}
+          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl border p-2 text-sm font-semibold transition-all ${
+            type === "EXPENSE"
+              ? "border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+              : "border-transparent bg-muted text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <ArrowDownRight className="h-4 w-4" />
+          <span>รายจ่าย</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setType("INCOME")
+            setCategoryId("")
+          }}
+          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl border p-2 text-sm font-semibold transition-all ${
+            type === "INCOME"
+              ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : "border-transparent bg-muted text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <ArrowUpRight className="h-4 w-4" />
+          <span>รายรับ</span>
+        </button>
       </div>
-      
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>ประเภท / Type</Label>
-          <Select value={type} onValueChange={(val) => setType(val as "INCOME"|"EXPENSE" || "INCOME")}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="INCOME">รายรับ (Income)</SelectItem>
-              <SelectItem value="EXPENSE">รายจ่าย (Expense)</SelectItem>
-            </SelectContent>
-          </Select>
+
+      {/* Name */}
+      <div className="space-y-1.5">
+        <Label htmlFor="rec-name" className="text-xs font-semibold">
+          ชื่อรายการ
+        </Label>
+        <Input
+          id="rec-name"
+          name="name"
+          required
+          defaultValue={defaultName}
+          placeholder="เช่น เงินเดือน, ค่าเช่าบ้าน, งบกินรายเดือน"
+          className="h-10"
+        />
+      </div>
+
+      {/* Amount & Day of Month */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="rec-amount" className="text-xs font-semibold">
+            ยอดเงิน (฿)
+          </Label>
+          <Input
+            id="rec-amount"
+            name="amount"
+            type="number"
+            step="0.01"
+            min="0"
+            required
+            defaultValue={defaultAmount}
+            placeholder="0.00"
+            className="h-10 font-semibold tabular-nums"
+          />
         </div>
-        <div className="space-y-2">
-          <Label>ยอดเงิน (฿) / Amount</Label>
-          <Input name="amount" type="number" step="0.01" required defaultValue={defaultAmount} placeholder="50000" />
+
+        <div className="space-y-1.5">
+          <Label htmlFor="rec-day" className="text-xs font-semibold">
+            วันที่รับ/จ่าย (1–31)
+          </Label>
+          <Input
+            id="rec-day"
+            name="dayOfMonth"
+            type="number"
+            min="1"
+            max="31"
+            defaultValue={defaultDayOfMonth}
+            placeholder="เช่น 25"
+            className="h-10 tabular-nums"
+          />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mt-2">
-        <div className="space-y-2">
-          <Label>ความถี่ / Frequency</Label>
-          <Select value={freq} onValueChange={(val) => setFreq(val || 'MONTHLY')}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="MONTHLY">ทุกเดือน (Monthly)</SelectItem>
-              <SelectItem value="YEARLY">ทุกปี (Yearly)</SelectItem>
-              <SelectItem value="WEEKLY">ทุกสัปดาห์ (Weekly)</SelectItem>
-            </SelectContent>
-          </Select>
+      {/* Frequency & Category aligned evenly */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="rec-freq" className="text-xs font-semibold">
+            ความถี่
+          </Label>
+          <select
+            id="rec-freq"
+            value={freq}
+            onChange={(e) => setFreq(e.target.value)}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+          >
+            <option value="MONTHLY">ทุกเดือน</option>
+            <option value="WEEKLY">ทุกสัปดาห์</option>
+            <option value="BIWEEKLY">ทุก 2 สัปดาห์</option>
+            <option value="QUARTERLY">ทุกไตรมาส</option>
+            <option value="YEARLY">ทุกปี</option>
+            <option value="DAILY">ทุกวัน</option>
+          </select>
         </div>
-        <div className="space-y-2">
-          <Label>วันที่ชำระ (1-31)</Label>
-          <Input name="dayOfMonth" type="number" min="1" max="31" defaultValue={defaultDayOfMonth} placeholder="25" />
-        </div>
-      </div>
-      
-      <div className="space-y-2">
-        <Label>หมวดหมู่ / Category (Optional)</Label>
-        <Select value={categoryId} onValueChange={(val) => setCategoryId(val === 'none' ? '' : val)}>
-          <SelectTrigger><SelectValue placeholder="เลือกหมวดหมู่ให้ตรงกับ Transaction" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">-- ไม่มีหมวดหมู่ --</SelectItem>
-            {filteredCats.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-      <p className="text-xs text-muted-foreground mt-2">ระบุวันที่ของเดือนที่รับเงิน/จ่ายเงินประจำ (ใส่หรือไม่ใส่ก็ได้)</p>
 
-      <Button type="submit" disabled={loading} className="w-full mt-4 bg-emerald-600 hover:bg-emerald-700 text-white h-12 rounded-xl shadow-lg">
+        <div className="space-y-1.5">
+          <Label htmlFor="rec-cat" className="text-xs font-semibold">
+            หมวดหมู่ (ไม่บังคับ)
+          </Label>
+          <select
+            id="rec-cat"
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+          >
+            <option value="">ไม่ระบุหมวดหมู่</option>
+            {filteredCats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <Button
+        type="submit"
+        disabled={loading}
+        className="mt-2 h-11 w-full rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-md hover:bg-emerald-700"
+      >
         {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-        {initialData?.id ? "บันทึกการแก้ไข (Update)" : "บันทึกรายการ"}
+        {initialData?.id ? "บันทึกการแก้ไข" : "บันทึกรายการ"}
       </Button>
     </form>
   )

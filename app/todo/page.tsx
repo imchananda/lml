@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { TaskItem } from "@/components/todo/TaskItem"
 import { TaskForm } from "@/components/todo/TaskForm"
-import { ListTodo, Plus, Calendar as CalendarIcon, Loader2, Folder, CheckCircle, GraduationCap } from "lucide-react"
+import { ListTodo, Plus, Calendar as CalendarIcon, Loader2, CheckCircle, GraduationCap } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
 
@@ -18,9 +18,7 @@ export default function TodoPage() {
   const todayBkk = formatBkkDateKey(new Date())
   const [selectedDate, setSelectedDate] = useState<string>(todayBkk)
   const [tasks, setTasks] = useState<any[]>([])
-  const [categories, setCategories] = useState<any[]>([])
   const [studyToday, setStudyToday] = useState<any[]>([])
-  const [selectedCategory, setSelectedCategory] = useState<string>("all")
   const [loading, setLoading] = useState(true)
   const [quickTitle, setQuickTitle] = useState("")
   const [quickAdding, setQuickAdding] = useState(false)
@@ -28,15 +26,6 @@ export default function TodoPage() {
   // Dialog Controls
   const [openAdd, setOpenAdd] = useState(false)
   const [editTask, setEditTask] = useState<any | null>(null)
-
-  const fetchCategories = useCallback(async () => {
-    try {
-      const res = await fetch("/api/todo/categories")
-      if (res.ok) setCategories(await res.json())
-    } catch (e) {
-      console.error(e)
-    }
-  }, [])
 
   const fetchTasks = useCallback(async () => {
     setLoading(true)
@@ -52,14 +41,13 @@ export default function TodoPage() {
 
   useEffect(() => {
     fetchTasks()
-    fetchCategories()
     fetch("/api/study/summary")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.todaySchedules) setStudyToday(d.todaySchedules)
       })
       .catch(() => {})
-  }, [fetchTasks, fetchCategories])
+  }, [fetchTasks])
 
   const handleToggleStatus = async (task: any) => {
     const nextStatus = task.status === "COMPLETED" ? "PENDING" : "COMPLETED"
@@ -95,7 +83,7 @@ export default function TodoPage() {
           date: selectedDate,
           priority: "MEDIUM",
           status: "PENDING",
-          categoryId: selectedCategory !== "all" ? selectedCategory : null,
+          categoryId: null,
           isRecurring: false,
         }),
       })
@@ -122,11 +110,8 @@ export default function TodoPage() {
     }
   }
 
-  // Filter tasks by Category
-  const filteredTasks = tasks.filter(t => {
-    if (selectedCategory === "all") return true
-    return t.categoryId === selectedCategory
-  })
+  // Use all tasks directly (categories removed)
+  const filteredTasks = tasks
 
   // Calculation stats for the day
   const totalCount = tasks.length
@@ -238,49 +223,6 @@ export default function TodoPage() {
                   <span>ทั้งหมด {totalCount} งาน</span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-
-          {/* Categories Filter Card */}
-          <Card className="glass-card shadow-lg border-white/10">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-1.5">
-                <Folder className="h-4 w-4 text-violet-500" />
-                หมวดหมู่งาน
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-2 space-y-1">
-              <button
-                onClick={() => setSelectedCategory("all")}
-                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex justify-between items-center transition-colors ${
-                  selectedCategory === "all" 
-                    ? "bg-violet-500/10 text-violet-500 dark:text-violet-400 font-bold" 
-                    : "hover:bg-white/5 text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span>ทั้งหมด</span>
-                <span className="bg-secondary/80 px-1.5 py-0.5 rounded text-[10px]">{tasks.length}</span>
-              </button>
-              {categories.map(cat => {
-                const count = tasks.filter(t => t.categoryId === cat.id).length
-                return (
-                  <button
-                    key={cat.id}
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex justify-between items-center transition-colors ${
-                      selectedCategory === cat.id 
-                        ? "bg-violet-500/10 text-violet-500 dark:text-violet-400 font-bold" 
-                        : "hover:bg-white/5 text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: cat.color }} />
-                      {cat.name}
-                    </span>
-                    <span className="bg-secondary/80 px-1.5 py-0.5 rounded text-[10px]">{count}</span>
-                  </button>
-                )
-              })}
             </CardContent>
           </Card>
         </div>

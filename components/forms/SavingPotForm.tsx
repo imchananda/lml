@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
 
@@ -61,14 +60,18 @@ export function SavingPotForm({ onSuccess }: { onSuccess?: () => void }) {
           <p className="text-xs text-muted-foreground">จำนวนเงินที่ต้องการเก็บ</p>
           <Input name="targetAmount" type="number" required placeholder="50000" />
         </div>
-        <div className="space-y-2">
-          <Label>ระยะเวลาเก็บ / Term</Label>
-          <Select value={term} onValueChange={(val) => setTerm(val || '')}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {terms.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="pot-term" className="text-xs font-semibold">ระยะเวลาเก็บ</Label>
+          <select
+            id="pot-term"
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+          >
+            {terms.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </select>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">

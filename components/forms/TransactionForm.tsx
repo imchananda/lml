@@ -5,31 +5,41 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 import { ArrowDownRight, ArrowUpRight, Loader2 } from "lucide-react"
 
-export function TransactionForm({ onSuccess, initialData }: { onSuccess?: () => void, initialData?: any }) {
+function formatBkkDateInput(date?: Date | string) {
+  const d = date ? new Date(date) : new Date()
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(d)
+}
+
+export function TransactionForm({
+  onSuccess,
+  initialData,
+}: {
+  onSuccess?: () => void
+  initialData?: any
+}) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
-  const [categories, setCategories] = useState<{id: string, name: string, type: string}[]>([])
+  const [categories, setCategories] = useState<{ id: string; name: string; type: string }[]>([])
   const [type, setType] = useState<"EXPENSE" | "INCOME">(initialData?.type || "EXPENSE")
   const [categoryId, setCategoryId] = useState(initialData?.category?.id || initialData?.categoryId || "")
 
   const defaultAmount = initialData?.amount || ""
   const defaultName = initialData?.description || ""
-  const defaultDate = initialData?.date ? new Date(initialData.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]
+  const defaultDate = formatBkkDateInput(initialData?.date)
 
   useEffect(() => {
-    fetch('/api/finance/categories')
-      .then(r => r.json())
-      .then((cats: {id: string, name: string, type: string}[]) => {
-        setCategories(cats)
+    fetch("/api/finance/categories")
+      .then((r) => r.json())
+      .then((cats: { id: string; name: string; type: string }[]) => {
+        if (Array.isArray(cats)) setCategories(cats)
       })
       .catch(() => {})
   }, [])
 
-  const filtered = categories.filter(c => c.type === type)
+  const filtered = categories.filter((c) => c.type === type)
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -37,80 +47,140 @@ export function TransactionForm({ onSuccess, initialData }: { onSuccess?: () => 
 
     const formData = new FormData(e.currentTarget)
     const amount = Number(formData.get("amount"))
-    const name = formData.get("name") as string
-    const date = formData.get("date") as string
+    const name = String(formData.get("name") || "").trim()
+    const date = String(formData.get("date") || "")
 
     try {
-      const isEdit = !!initialData?.id
+      const isEdit = Boolean(initialData?.id)
       const res = await fetch("/api/finance/transactions", {
         method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           id: initialData?.id,
-          amount, 
-          type, 
-          description: name, 
-          categoryId: categoryId || undefined, 
-          date 
+          amount,
+          type,
+          description: name,
+          categoryId: categoryId || undefined,
+          date,
         }),
       })
 
       if (!res.ok) throw new Error("Failed to save")
-      toast.success(isEdit ? "อัปเดตข้อมูลสำเร็จ!" : "Transaction added!")
+      toast.success(isEdit ? "อัปเดตรายการสำเร็จ" : "บันทึกรายการสำเร็จ")
       router.refresh()
       if (onSuccess) onSuccess()
     } catch {
-      toast.error("Something went wrong.")
+      toast.error("บันทึกข้อมูลไม่สำเร็จ กรุณาลองใหม่")
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 pt-4">
-      <div className="grid grid-cols-2 gap-4 mb-6">
-        <button type="button" onClick={() => setType("EXPENSE")}
-          className={`flex items-center justify-center gap-2 rounded-xl border p-3 transition-all ${type === "EXPENSE" ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400" : "border-transparent bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-400 dark:hover:bg-white/10"}`}>
-          <ArrowDownRight className="h-5 w-5" /><span className="font-semibold">Expense</span>
+    <form onSubmit={onSubmit} className="space-y-4 pt-2">
+      {/* Type Toggle */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setType("EXPENSE")
+            setCategoryId("")
+          }}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border p-2.5 text-sm font-semibold transition-all ${
+            type === "EXPENSE"
+              ? "border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+              : "border-transparent bg-muted text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <ArrowDownRight className="h-4 w-4" />
+          <span>รายจ่าย</span>
         </button>
-        <button type="button" onClick={() => setType("INCOME")}
-          className={`flex items-center justify-center gap-2 rounded-xl border p-3 transition-all ${type === "INCOME" ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400" : "border-transparent bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-400 dark:hover:bg-white/10"}`}>
-          <ArrowUpRight className="h-5 w-5" /><span className="font-semibold">Income</span>
+        <button
+          type="button"
+          onClick={() => {
+            setType("INCOME")
+            setCategoryId("")
+          }}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border p-2.5 text-sm font-semibold transition-all ${
+            type === "INCOME"
+              ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : "border-transparent bg-muted text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <ArrowUpRight className="h-4 w-4" />
+          <span>รายรับ</span>
         </button>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="amount">จำนวนเงิน / Amount (฿)</Label>
-        <p className="text-xs text-muted-foreground">ระบุยอดเงินที่เป็นตัวเลขเท่านั้น</p>
-        <Input id="amount" name="amount" type="number" step="0.01" required defaultValue={defaultAmount} placeholder="0.00" className="text-lg font-semibold h-12" />
+      {/* Amount */}
+      <div className="space-y-1.5">
+        <Label htmlFor="amount" className="text-xs font-semibold">
+          จำนวนเงิน (฿)
+        </Label>
+        <Input
+          id="amount"
+          name="amount"
+          type="number"
+          step="0.01"
+          min="0"
+          required
+          defaultValue={defaultAmount}
+          placeholder="0.00"
+          className="h-12 text-lg font-bold tabular-nums"
+        />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="name">รายละเอียด / Description</Label>
-        <p className="text-xs text-muted-foreground">บันทึกช่วยจำว่าเงินก้อนนี้ใช้ทำอะไร (เช่น ค่ากาแฟ, เงินเดือน)</p>
-        <Input id="name" name="name" required defaultValue={defaultName} placeholder="What was this for?" />
+      {/* Description */}
+      <div className="space-y-1.5">
+        <Label htmlFor="name" className="text-xs font-semibold">
+          รายละเอียด
+        </Label>
+        <Input
+          id="name"
+          name="name"
+          required
+          defaultValue={defaultName}
+          placeholder="เช่น ค่าอาหารรายเดือน, เงินเดือน"
+          className="h-10"
+        />
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>หมวดหมู่ / Category</Label>
-          <p className="text-xs text-muted-foreground">เลือกเพื่อใช้ดูสถิติ</p>
-          <Select value={categoryId} onValueChange={(val) => setCategoryId(val || '')}>
-            <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
-            <SelectContent>
-              {filtered.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
+      {/* Category & Date aligned evenly */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="category" className="text-xs font-semibold">
+            หมวดหมู่
+          </Label>
+          <select
+            id="category"
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+          >
+            <option value="">ไม่ระบุหมวดหมู่</option>
+            {filtered.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="date">Date</Label>
-          <Input id="date" name="date" type="date" required defaultValue={defaultDate} />
+
+        <div className="space-y-1.5">
+          <Label htmlFor="date" className="text-xs font-semibold">
+            วันที่
+          </Label>
+          <Input id="date" name="date" type="date" required defaultValue={defaultDate} className="h-10" />
         </div>
       </div>
 
-      <Button type="submit" disabled={loading} className="w-full mt-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white h-12 rounded-xl shadow-lg shadow-emerald-500/20">
+      <Button
+        type="submit"
+        disabled={loading}
+        className="mt-2 h-11 w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-sm font-bold text-white shadow-md hover:from-emerald-700 hover:to-teal-700"
+      >
         {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-        {initialData?.id ? "บันทึกการแก้ไข (Update)" : "Save Transaction"}
+        {initialData?.id ? "บันทึกการแก้ไข" : "บันทึกรายการ"}
       </Button>
     </form>
   )
