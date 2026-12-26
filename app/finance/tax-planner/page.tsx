@@ -83,38 +83,41 @@ export default function TaxPlannerPage() {
   const fetchTaxData = (year: string) => {
     setIsLoading(true)
     fetch('/api/finance/tax?year=' + year, { cache: 'no-store' })
-      .then(res => res.json())
-      .then(data => {
-        if (!data.error) {
-          const loaded = data.profile
-            ? { ...defaultProfile, ...data.profile, socialSecurity: 0 }
-            : { ...defaultProfile, ...data, socialSecurity: 0 }
-          setProfile(loaded)
-          const hasBreakdown =
-            Number(loaded.salaryQ1 || 0) > 0 ||
-            Number(loaded.salaryMid || 0) > 0 ||
-            Number(loaded.salaryQ4 || 0) > 0
-          if (hasBreakdown) {
-            setSalaryQ1(Number(loaded.salaryQ1) > 0 ? String(loaded.salaryQ1) : "")
-            setSalaryMid(Number(loaded.salaryMid) > 0 ? String(loaded.salaryMid) : "")
-            setSalaryQ4(Number(loaded.salaryQ4) > 0 ? String(loaded.salaryQ4) : "")
-            setExtraIncome(Number(loaded.extraIncome || 0) > 0 ? String(loaded.extraIncome) : "0")
-          } else {
-            const monthlyAvg = loaded.estimatedIncome > 0 ? Math.round((loaded.estimatedIncome / 12) * 100) / 100 : 0
-            const initVal = monthlyAvg > 0 ? String(monthlyAvg) : ""
-            setSalaryQ1(initVal)
-            setSalaryMid(initVal)
-            setSalaryQ4(initVal)
-            setExtraIncome("0")
-          }
-          if (data.actualInvestments) {
-            setActualInvestments(data.actualInvestments)
-          } else {
-            setActualInvestments(null)
-          }
-          if (Array.isArray(data.yearlyHistory)) {
-            setYearlyHistory(data.yearlyHistory)
-          }
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || data.error) {
+          toast.error(data.error || "โหลดข้อมูลภาษีไม่สำเร็จ")
+          setIsLoading(false)
+          return
+        }
+        const loaded = data.profile
+          ? { ...defaultProfile, ...data.profile, socialSecurity: 0 }
+          : { ...defaultProfile, ...data, socialSecurity: 0 }
+        setProfile(loaded)
+        const hasBreakdown =
+          Number(loaded.salaryQ1 || 0) > 0 ||
+          Number(loaded.salaryMid || 0) > 0 ||
+          Number(loaded.salaryQ4 || 0) > 0
+        if (hasBreakdown) {
+          setSalaryQ1(Number(loaded.salaryQ1) > 0 ? String(loaded.salaryQ1) : "")
+          setSalaryMid(Number(loaded.salaryMid) > 0 ? String(loaded.salaryMid) : "")
+          setSalaryQ4(Number(loaded.salaryQ4) > 0 ? String(loaded.salaryQ4) : "")
+          setExtraIncome(Number(loaded.extraIncome || 0) > 0 ? String(loaded.extraIncome) : "0")
+        } else {
+          const monthlyAvg = loaded.estimatedIncome > 0 ? Math.round((loaded.estimatedIncome / 12) * 100) / 100 : 0
+          const initVal = monthlyAvg > 0 ? String(monthlyAvg) : ""
+          setSalaryQ1(initVal)
+          setSalaryMid(initVal)
+          setSalaryQ4(initVal)
+          setExtraIncome("0")
+        }
+        if (data.actualInvestments) {
+          setActualInvestments(data.actualInvestments)
+        } else {
+          setActualInvestments(null)
+        }
+        if (Array.isArray(data.yearlyHistory)) {
+          setYearlyHistory(data.yearlyHistory)
         }
         setIsLoading(false)
       })
@@ -444,7 +447,8 @@ export default function TaxPlannerPage() {
                     ) : null}
                   </div>
 
-                  {/* SSF */}
+                  {/* SSF (expired from tax year 2025 / 2568 onwards) */}
+                  {Number(selectedYear) < 2025 && (
                   <div className="space-y-3 bg-secondary/20 p-3.5 rounded-xl border border-secondary/50">
                     <div className="flex justify-between items-start gap-2">
                       <div>
@@ -478,25 +482,26 @@ export default function TaxPlannerPage() {
                       </div>
                     ) : null}
                   </div>
+                  )}
 
                   {/* RMF */}
-                  <div className="space-y-4 bg-secondary/20 p-4 rounded-xl border border-secondary/50">
-                    <div className="flex justify-between items-center">
+                  <div className="space-y-3 bg-secondary/20 p-3.5 rounded-xl border border-secondary/50">
+                    <div className="flex justify-between items-start gap-2">
                       <div>
-                        <Label className="text-base font-semibold">กองทุน RMF</Label>
-                        <p className="text-xs text-muted-foreground mt-1">เพดาน: 30% ของรายได้ ไม่เกิน 500,000</p>
-                        {Math.min(500000, taxResult.totalIncome * 0.3) - profile.rmf > 0 && (
-                          <div className="flex items-start gap-1.5 mt-2 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 p-2 rounded-lg border border-emerald-500/20 text-xs">
-                            <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                            <span>ซื้อเพิ่มได้อีก <strong>{formatCurrency(Math.min(500000, taxResult.totalIncome * 0.3) - profile.rmf)}</strong> (ช่วยประหยัดภาษีเพิ่ม <strong>{formatCurrency((Math.min(500000, taxResult.totalIncome * 0.3) - profile.rmf) * (taxResult.marginalTaxRate / 100))}</strong>)</span>
-                          </div>
-                        )}
+                        <Label className="text-sm font-semibold">กองทุน RMF</Label>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">เพดาน: 30% ของรายได้ ไม่เกิน 500,000</p>
                       </div>
-                      <span className="text-lg font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                         {formatCurrency(profile.rmf)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4">
+                    {Math.min(500000, taxResult.totalIncome * 0.3) - profile.rmf > 0 && (
+                      <div className="flex items-start gap-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-3 py-2 rounded-lg border border-emerald-500/20 text-[11px]">
+                        <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        <span>ซื้อเพิ่มได้อีก <strong>{formatCurrency(Math.min(500000, taxResult.totalIncome * 0.3) - profile.rmf)}</strong> (ช่วยประหยัดภาษีเพิ่ม <strong>{formatCurrency((Math.min(500000, taxResult.totalIncome * 0.3) - profile.rmf) * (taxResult.marginalTaxRate / 100))}</strong>)</span>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-3">
                       <Slider 
                         className="flex-1"
                         value={[profile.rmf]} 
@@ -505,36 +510,37 @@ export default function TaxPlannerPage() {
                         onValueChange={(v: any) => handleChange('rmf', extractSliderVal(v))} 
                       />
                       <Input 
-                        type="number" 
-                        className="w-28 text-right font-mono" 
+                        type="number"
+                        step="0.001"
+                        className="w-28 text-right text-sm tabular-nums" 
                         value={profile.rmf} 
                         onChange={(e) => handleChange('rmf', Number(e.target.value))} 
                       />
                     </div>
                     {actualInvestments?.rmf ? (
-                      <div className="flex items-center justify-between bg-emerald-500/10 px-3 py-2 rounded-md">
-                        <span className="text-xs text-emerald-700 dark:text-emerald-400">ตรวจพบการลงทุนจริง: {formatCurrency(actualInvestments.rmf)}</span>
-                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleUseActual('rmf')}>ใช้ค่านี้</Button>
+                      <div className="flex items-center justify-between gap-2 bg-emerald-500/10 px-3 py-1.5 rounded-lg">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400">ตรวจพบการลงทุนจริง: {formatCurrency(actualInvestments.rmf)}</span>
+                        <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => handleUseActual('rmf')}>ใช้ค่านี้</Button>
                       </div>
                     ) : null}
                   </div>
                   
                   {/* Thai ESG */}
-                  <div className="flex items-center gap-2 pb-2 border-b pt-4">
-                    <Landmark className="w-5 h-5 text-indigo-500" />
-                    <h3 className="text-lg font-semibold">กองทุน Thai ESG (แยกเพดานต่างหาก)</h3>
+                  <div className="flex items-center gap-2 pb-2 border-b pt-2">
+                    <Landmark className="w-4 h-4 text-indigo-500" />
+                    <h3 className="text-sm sm:text-base font-semibold">กองทุน Thai ESG (แยกเพดานต่างหาก)</h3>
                   </div>
-                  <div className="space-y-4 bg-indigo-500/5 p-4 rounded-xl border border-indigo-500/20">
-                    <div className="flex justify-between items-center">
+                  <div className="space-y-3 bg-indigo-500/5 p-3.5 rounded-xl border border-indigo-500/20">
+                    <div className="flex justify-between items-start gap-2">
                       <div>
-                        <Label className="text-base font-semibold">Thai ESG</Label>
-                        <p className="text-xs text-muted-foreground mt-1">เพดาน: 30% ของรายได้ ไม่เกิน 300,000</p>
+                        <Label className="text-sm font-semibold">Thai ESG</Label>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">เพดาน: 30% ของรายได้ ไม่เกิน 300,000</p>
                       </div>
-                      <span className="text-lg font-mono font-medium text-indigo-600 dark:text-indigo-400">
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
                         {formatCurrency(profile.thaiEsg)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3">
                       <Slider 
                         className="flex-1"
                         value={[profile.thaiEsg]} 
@@ -543,16 +549,17 @@ export default function TaxPlannerPage() {
                         onValueChange={(v: any) => handleChange('thaiEsg', extractSliderVal(v))} 
                       />
                       <Input 
-                        type="number" 
-                        className="w-28 text-right font-mono" 
+                        type="number"
+                        step="0.001"
+                        className="w-28 text-right text-sm tabular-nums" 
                         value={profile.thaiEsg} 
                         onChange={(e) => handleChange('thaiEsg', Number(e.target.value))} 
                       />
                     </div>
                     {actualInvestments?.thaiEsg ? (
-                      <div className="flex items-center justify-between bg-indigo-500/10 px-3 py-2 rounded-md">
-                        <span className="text-xs text-indigo-700 dark:text-indigo-400">ตรวจพบการลงทุนจริง: {formatCurrency(actualInvestments.thaiEsg)}</span>
-                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleUseActual('thaiEsg')}>ใช้ค่านี้</Button>
+                      <div className="flex items-center justify-between gap-2 bg-indigo-500/10 px-3 py-1.5 rounded-lg">
+                        <span className="text-[11px] text-indigo-700 dark:text-indigo-400">ตรวจพบการลงทุนจริง: {formatCurrency(actualInvestments.thaiEsg)}</span>
+                        <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => handleUseActual('thaiEsg')}>ใช้ค่านี้</Button>
                       </div>
                     ) : null}
                   </div>
