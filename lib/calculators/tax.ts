@@ -37,8 +37,8 @@ export function calculateTax(profile: TaxProfileData): TaxCalculationResult {
   // - RMF: ไม่เกิน 30% ของรายได้ และไม่เกิน 500,000
   const rmfAllowed = Math.min(profile.rmf, totalIncome * 0.3, 500000)
   
-  // - PVD: ไม่เกิน 15% ของรายได้ และไม่เกิน 500,000
-  const pvdAllowed = Math.min(profile.providentFund, totalIncome * 0.15, 500000)
+  // - กบข. (GPF): ไม่เกิน 30% ของรายได้ และไม่เกิน 500,000
+  const pvdAllowed = Math.min(profile.providentFund, totalIncome * 0.3, 500000)
   
   // - ประกันบำนาญ: ไม่เกิน 15% ของรายได้ และไม่เกิน 200,000
   // (ถ้ารวมค่าลดหย่อนชีวิตทั่วไปไม่ถึง 100k สามารถเอาส่วนที่เหลือมาโปะเพิ่มได้ แต่เพื่อความเรียบง่ายเราใช้เพดานนี้)
