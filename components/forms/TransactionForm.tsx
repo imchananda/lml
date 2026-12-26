@@ -121,7 +121,7 @@ export function TransactionForm({
           id="amount"
           name="amount"
           type="number"
-          step="0.01"
+          step="0.001"
           min="0"
           required
           defaultValue={defaultAmount}

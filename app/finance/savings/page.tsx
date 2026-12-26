@@ -30,6 +30,7 @@ export default function SavingsPage() {
   // Transaction Action States
   const [activePot, setActivePot] = useState<SavingPot | null>(null)
   const [actionType, setActionType] = useState<'DEPOSIT' | 'WITHDRAW' | null>(null)
+  const [logTransaction, setLogTransaction] = useState(true)
   
   // Drill-down State
   const [drillDownPot, setDrillDownPot] = useState<SavingPot | null>(null)
@@ -37,7 +38,7 @@ export default function SavingsPage() {
   const fetchData = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/finance/saving-pots')
+      const res = await fetch('/api/finance/saving-pots', { cache: 'no-store' })
       if (res.ok) setPots(await res.json())
     } catch {}
     setLoading(false)
@@ -54,10 +55,12 @@ export default function SavingsPage() {
     const fd = new FormData(e.currentTarget)
     
     try {
+      const rawSaved = fd.get('savedAmount')
       const payload = {
         id: editPot?.id,
         name: fd.get('name'),
         targetAmount: Number(fd.get('targetAmount')),
+        savedAmount: rawSaved !== null && String(rawSaved).trim() !== '' ? Number(rawSaved) : 0,
         term: fd.get('term'),
         targetDate: fd.get('targetDate') || null,
         color: fd.get('color') || '#10b981',
@@ -103,18 +106,20 @@ export default function SavingsPage() {
           amount: Number(fd.get('amount')), 
           type: actionType,
           date: new Date(fd.get('date') as string).toISOString(),
-          note: fd.get('note')
+          note: fd.get('note'),
+          logTransaction: actionType === 'DEPOSIT' ? logTransaction : false,
         }),
       })
       if (!res.ok) throw new Error()
       toast.success(actionType === 'DEPOSIT' ? '💸 ฝากเงินสำเร็จ!' : '💵 ถอนเงินสำเร็จ!')
       setActivePot(null)
       setActionType(null)
+      setLogTransaction(true)
       
       // If drill down is open, we should fetch again to update its tx list
       fetchData().then(() => {
         if (drillDownPot) {
-           fetch('/api/finance/saving-pots').then(r => r.json()).then(data => {
+           fetch('/api/finance/saving-pots', { cache: 'no-store' }).then(r => r.json()).then(data => {
               const updated = data.find((p: any) => p.id === drillDownPot.id)
               if (updated) setDrillDownPot(updated)
            })
@@ -161,25 +166,33 @@ export default function SavingsPage() {
                 <DialogTitle>{editPot ? 'แก้ไขกระปุก' : 'สร้างกระปุกออมเงิน'}</DialogTitle>
                 <DialogDescription>ตั้งเป้าหมายและจำนวนเงินที่ต้องการเก็บ</DialogDescription>
               </DialogHeader>
-              <form onSubmit={handlePotSubmit} className="space-y-4 pt-4">
+              <form key={editPot?.id ?? "new"} onSubmit={handlePotSubmit} className="space-y-4 pt-4">
                 <div className="space-y-2">
                   <Label>ชื่อเป้าหมาย / Goal Name</Label>
                   <Input name="name" required defaultValue={editPot?.name || ""} placeholder="เช่น ทริปญี่ปุ่น, เงินสำรอง..." />
                 </div>
-                <div className="space-y-2">
-                  <Label>ยอดเงินเป้าหมาย (฿) / Target Amount</Label>
-                  <Input name="targetAmount" type="number" required defaultValue={editPot?.targetAmount || ""} min="1" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>ยอดเงินเป้าหมาย (฿)</Label>
+                    <Input name="targetAmount" type="number" step="0.001" required defaultValue={editPot?.targetAmount ?? ""} min="1" placeholder="50000" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>ยอดเงินปัจจุบัน (฿)</Label>
+                    <Input name="savedAmount" type="number" step="0.001" min="0" defaultValue={editPot?.savedAmount ?? 0} placeholder="0" />
+                  </div>
                 </div>
                 <div className="space-y-2">
-                  <Label>ระยะเวลา / Term</Label>
-                  <Select name="term" defaultValue={editPot?.term || 'SHORT'}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="SHORT">ระยะสั้น (Short-term)</SelectItem>
-                      <SelectItem value="MEDIUM">ระยะกลาง (Medium-term)</SelectItem>
-                      <SelectItem value="LONG">ระยะยาว (Long-term)</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="saving-pot-term">ระยะเวลา / Term</Label>
+                  <select
+                    id="saving-pot-term"
+                    name="term"
+                    defaultValue={editPot?.term || 'SHORT'}
+                    className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                  >
+                    <option value="SHORT">ระยะสั้น (&lt; 1 ปี)</option>
+                    <option value="MEDIUM">ระยะกลาง (1-3 ปี)</option>
+                    <option value="LONG">ระยะยาว (&gt; 3 ปี)</option>
+                  </select>
                 </div>
                 <div className="space-y-2">
                   <Label>สีประจำกระปุก / Color</Label>
@@ -320,7 +333,7 @@ export default function SavingsPage() {
           <form onSubmit={handleTransactionSubmit} className="space-y-4 pt-4">
             <div className="space-y-2">
               <Label>จำนวนเงิน (฿) / Amount</Label>
-              <Input name="amount" type="number" required placeholder="0.00" min="1" max={actionType === 'WITHDRAW' ? activePot?.savedAmount : undefined} />
+              <Input name="amount" type="number" step="0.001" required placeholder="0.00" min="0.001" max={actionType === 'WITHDRAW' ? activePot?.savedAmount : undefined} />
               {actionType === 'WITHDRAW' && <p className="text-xs text-rose-500">ถอนได้สูงสุด ฿{activePot?.savedAmount.toLocaleString()}</p>}
             </div>
             <div className="space-y-2">
@@ -331,6 +344,17 @@ export default function SavingsPage() {
               <Label>บันทึกช่วยจำ / Note (Optional)</Label>
               <Input name="note" placeholder="โบนัสออก, ถอนไปจ่ายค่าโรงแรม..." />
             </div>
+            {actionType === 'DEPOSIT' && (
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border/50 bg-muted/40 p-3 text-xs">
+                <input
+                  type="checkbox"
+                  checked={logTransaction}
+                  onChange={(e) => setLogTransaction(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                <span>บันทึกลงรายการรายจ่ายเดือนนี้ให้อัตโนมัติด้วย</span>
+              </label>
+            )}
             <Button type="submit" disabled={formLoading} className={`w-full text-white h-12 rounded-xl shadow-lg mt-4 ${actionType === 'DEPOSIT' ? 'bg-gradient-to-r from-emerald-400 to-emerald-600' : 'bg-gradient-to-r from-rose-400 to-rose-600'}`}>
               {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               ยืนยันการ{actionType === 'DEPOSIT' ? 'ฝาก' : 'ถอน'}
@@ -367,7 +391,7 @@ export default function SavingsPage() {
                     <div className={`font-bold ${tx.type === 'DEPOSIT' ? 'text-emerald-500' : 'text-rose-500'}`}>
                       {tx.type === 'DEPOSIT' ? '+' : '-'}฿{tx.amount.toLocaleString()}
                     </div>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => handleDeleteTx(tx.id)}>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-red-500 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" onClick={() => handleDeleteTx(tx.id)}>
                       <Trash2 className="h-3 w-3" />
                     </Button>
                   </div>

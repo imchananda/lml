@@ -11,6 +11,7 @@ const txSchema = z.object({
   fee: z.number().min(0).optional(),
   date: z.string(),
   note: z.string().optional().nullable(),
+  logTransaction: z.boolean().optional().default(true),
 })
 
 export async function POST(req: Request) {
@@ -65,6 +66,29 @@ export async function POST(req: Request) {
         }
       })
 
+      // 3. Mirror trade into /finance/transactions (no schema migration required)
+      if (data.logTransaction) {
+        const grossAmount = data.quantity * data.price
+        const txAmount =
+          data.type === 'BUY'
+            ? grossAmount + (data.fee || 0)
+            : Math.max(0, grossAmount - (data.fee || 0))
+        if (txAmount > 0) {
+          const baseNote = data.note?.trim() || `${data.quantity} หน่วย @ ฿${data.price}`
+          await tx.transaction.create({
+            data: {
+              userId,
+              amount: Math.round(txAmount * 100) / 100,
+              type: data.type === 'BUY' ? 'EXPENSE' : 'INCOME',
+              description: `${data.type === 'BUY' ? 'ลงทุนซื้อ' : 'ขายลงทุน'}: ${investment.name}`,
+              note: `${baseNote} [invTx:${transaction.id}]`,
+              date: new Date(data.date),
+              isSettled: true,
+            },
+          })
+        }
+      }
+
       return { transaction, updatedInvestment }
     })
 
@@ -111,6 +135,11 @@ export async function DELETE(req: Request) {
       await tx.investment.update({
         where: { id: transaction.investmentId },
         data: { quantity: newQuantity, costBasis: newCostBasis }
+      })
+
+      // Remove mirrored transaction in /finance/transactions if any
+      await tx.transaction.deleteMany({
+        where: { userId, note: { contains: `[invTx:${transaction.id}]` } },
       })
 
       await tx.investmentTransaction.delete({ where: { id } })

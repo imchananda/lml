@@ -80,6 +80,7 @@ export async function PATCH(req: Request) {
       data: {
         name: data.name,
         targetAmount: data.targetAmount,
+        ...(data.savedAmount !== undefined ? { savedAmount: data.savedAmount } : {}),
         term: data.term,
         targetDate: data.targetDate ? new Date(data.targetDate) : null,
         icon: data.icon,

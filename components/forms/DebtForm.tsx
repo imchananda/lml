@@ -106,7 +106,7 @@ export function DebtForm({ onSuccess, initialData, defaultDate }: { onSuccess?: 
       <div className="grid grid-cols-2 gap-4 mt-2">
         <div className="space-y-2">
           <Label>ดอกเบี้ย (% ต่อปี)</Label>
-          <Input name="interestRate" type="number" step="0.01" required defaultValue={defaultRate} placeholder="16.0" />
+          <Input name="interestRate" type="number" step="0.001" required defaultValue={defaultRate} placeholder="16.0" />
         </div>
         <div className="space-y-2">
           <Label>จ่ายขั้นต่ำ (฿/เดือน)</Label>

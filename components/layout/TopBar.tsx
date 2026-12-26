@@ -362,7 +362,7 @@ export function TopBar() {
         <div className="border-t border-border/40 bg-muted/25">
           <nav
             aria-label="เมนูย่อย"
-            className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-3 py-1.5 sm:gap-1.5 sm:px-6 sm:py-2"
+            className="mx-auto flex max-w-7xl flex-nowrap items-center gap-1.5 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:px-6 sm:py-2"
           >
             {subNavItems.map((sub) => {
               const active = sub.exact

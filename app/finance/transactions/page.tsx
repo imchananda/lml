@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -10,11 +9,9 @@ import { RecurringForm } from "@/components/forms/RecurringForm"
 import Link from "next/link"
 import {
   Plus,
-  Search,
   Trash2,
   Edit2,
   Loader2,
-  Download,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -110,7 +107,6 @@ export default function TransactionsPage() {
   const [open, setOpen] = useState(false)
   const [txs, setTxs] = useState<Tx[]>([])
   const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState("")
   const [typeFilter, setTypeFilter] = useState<"all" | "income" | "expense">("all")
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "settled">("all")
   const [editTx, setEditTx] = useState<Tx | null>(null)
@@ -249,7 +245,11 @@ export default function TransactionsPage() {
         )
         fetchLinkTargets()
       } else if (syncAction === "DEPOSITED") {
-        toast.success(`ผูกและฝากเข้ากระปุกออม ฿${linkTx.amount.toLocaleString()} แล้ว`)
+        toast.success(
+          syncDetail?.potName
+            ? `ผูกและฝากเข้า “${syncDetail.potName}” ฿${linkTx.amount.toLocaleString()} แล้ว`
+            : `ผูกและฝากเข้ากระปุกออม ฿${linkTx.amount.toLocaleString()} แล้ว`
+        )
         fetchLinkTargets()
       } else if (syncReason) {
         toast.warning(syncReason)
@@ -314,7 +314,11 @@ export default function TransactionsPage() {
       setTxs((prev) => prev.map((t) => (t.id === tx.id ? record : t)))
 
       if (syncAction === "DEPOSITED") {
-        toast.success(`จ่ายแล้ว + ฝากเข้ากระปุกออม ฿${tx.amount.toLocaleString()} อัตโนมัติ`)
+        toast.success(
+          syncDetail?.potName
+            ? `ฝากเข้า “${syncDetail.potName}” ฿${tx.amount.toLocaleString()} อัตโนมัติ (คงเหลือ ฿${Number(syncDetail.nextBalance ?? 0).toLocaleString()})`
+            : `จ่ายแล้ว + ฝากเข้ากระปุกออม ฿${tx.amount.toLocaleString()} อัตโนมัติ`
+        )
         fetchLinkTargets()
       } else if (syncAction === "DEPOSIT_REVERSED") {
         toast.info(`ยกเลิกแล้ว + ถอนคืนจากกระปุกออม ฿${tx.amount.toLocaleString()}`)
@@ -436,73 +440,76 @@ export default function TransactionsPage() {
   const netBalance = totalIncome - totalExpense
   const settledCount = txs.filter((t) => t.isSettled).length
 
-  const filtered = txs.filter((tx) => {
-    if (typeFilter !== "all" && tx.type !== typeFilter.toUpperCase()) return false
-    if (statusFilter === "settled" && !tx.isSettled) return false
-    if (statusFilter === "pending" && tx.isSettled) return false
-    if (search) {
-      const q = search.toLowerCase()
-      const matchMain = (tx.description || "").toLowerCase().includes(q)
-      const matchCat = (tx.category?.name || "").toLowerCase().includes(q)
-      const matchSub = (tx.subItems || []).some((s) => s.title.toLowerCase().includes(q))
-      if (!matchMain && !matchCat && !matchSub) return false
-    }
-    return true
-  })
+  const filtered = txs
+    .filter((tx) => {
+      if (typeFilter !== "all" && tx.type !== typeFilter.toUpperCase()) return false
+      if (statusFilter === "settled" && !tx.isSettled) return false
+      if (statusFilter === "pending" && tx.isSettled) return false
+      return true
+    })
+    .sort((a, b) => {
+      const aDone = a.isSettled ? 1 : 0
+      const bDone = b.isSettled ? 1 : 0
+      if (aDone !== bDone) return aDone - bDone
+      return new Date(b.date).getTime() - new Date(a.date).getTime()
+    })
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 animate-in fade-in duration-300">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            <ListChecks className="h-7 w-7 text-emerald-500" />
-            รายรับ-รายจ่าย (Checklist)
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-1.5 truncate text-lg font-bold tracking-tight text-foreground sm:gap-2 sm:text-2xl">
+            <ListChecks className="h-5 w-5 shrink-0 text-emerald-500 sm:h-6 sm:w-6" />
+            <span className="truncate">รายรับ-รายจ่าย</span>
           </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
+          <p className="hidden text-xs text-muted-foreground sm:block">
             ติ๊กถูกเมื่อรับ/จ่ายแล้ว และกดกางรายการย่อยเพื่อจดว่าใช้จ่ายอะไรไปบ้าง
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px]"
+            aria-label="ดึงมาตรฐานเดือนนี้"
+            title="ดึงมาตรฐานเดือนนี้"
+            className="h-9 w-9 p-0 sm:w-auto sm:px-3"
             disabled={applyingTemplate}
             onClick={applyStandardTemplate}
           >
             {applyingTemplate ? (
-              <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <RefreshCw className="mr-1.5 h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <RefreshCw className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             )}
-            ดึงมาตรฐานเดือนนี้
+            <span className="ml-1.5 hidden sm:inline">ดึงมาตรฐานเดือนนี้</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px]"
+            aria-label="จัดการมาตรฐาน"
+            title="จัดการมาตรฐาน"
+            className="h-9 w-9 p-0 sm:w-auto sm:px-3"
             onClick={() => setTemplateOpen(true)}
           >
-            <Settings2 className="mr-1.5 h-4 w-4" /> จัดการมาตรฐาน
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-[40px]"
-            onClick={() => window.open("/api/finance/export/transactions", "_blank")}
-          >
-            <Download className="mr-1.5 h-4 w-4" /> CSV
+            <Settings2 className="h-4 w-4" />
+            <span className="ml-1.5 hidden sm:inline">จัดการมาตรฐาน</span>
           </Button>
 
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger
-              render={<Button size="sm" className="min-h-[40px] bg-emerald-600 text-white hover:bg-emerald-700" />}
+              render={
+                <Button
+                  size="sm"
+                  className="h-9 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 sm:text-sm"
+                />
+              }
             >
-              <Plus className="mr-1.5 h-4 w-4" /> เพิ่มรายการ
+              <Plus className="mr-1 h-4 w-4" />
+              <span className="sm:hidden">เพิ่ม</span>
+              <span className="hidden sm:inline">เพิ่มรายการ</span>
             </DialogTrigger>
             <DialogContent className="sm:max-w-[425px] glass-card border-border/60">
               <DialogHeader>
@@ -829,73 +836,54 @@ export default function TransactionsPage() {
         </div>
       </div>
 
-      {/* Search & Filter Bar */}
-      <Card className="border-border/60 bg-card/90 shadow-sm">
-        <CardContent className="space-y-3 p-3.5 sm:p-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="ค้นหาชื่อรายการ หมวดหมู่ หรือรายการย่อย..."
-              className="h-11 rounded-xl border-border/60 bg-muted/35 pl-10 pr-4 text-sm shadow-none transition focus-visible:bg-background focus-visible:ring-emerald-500/35"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+      {/* Compact Single-Row Pill Filters */}
+      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {(
+          [
+            { id: "all", label: "ทั้งหมด", active: "bg-foreground text-background shadow-sm" },
+            { id: "income", label: "รายรับ", active: "bg-emerald-600 text-white shadow-sm" },
+            { id: "expense", label: "รายจ่าย", active: "bg-rose-500 text-white shadow-sm" },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setTypeFilter(opt.id)}
+            className={cn(
+              "inline-flex shrink-0 touch-manipulation items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-all",
+              typeFilter === opt.id
+                ? opt.active
+                : "border border-border/60 bg-card/90 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {opt.label}
+          </button>
+        ))}
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {/* Type segmented filter */}
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border/50 bg-muted/60 p-1">
-              {(
-                [
-                  { id: "all", label: "ทั้งหมด", active: "bg-background text-foreground shadow-sm" },
-                  { id: "income", label: "รายรับ", active: "bg-emerald-600 text-white shadow-sm" },
-                  { id: "expense", label: "รายจ่าย", active: "bg-rose-500 text-white shadow-sm" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setTypeFilter(opt.id)}
-                  className={cn(
-                    "min-h-[36px] touch-manipulation rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
-                    typeFilter === opt.id
-                      ? opt.active
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+        <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
 
-            {/* Status segmented filter */}
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border/50 bg-muted/60 p-1">
-              {(
-                [
-                  { id: "all", label: "ทุกสถานะ", active: "bg-background text-foreground shadow-sm" },
-                  { id: "pending", label: "ยังไม่เช็ก", active: "bg-amber-500 text-white shadow-sm" },
-                  { id: "settled", label: "รับ/จ่ายแล้ว", active: "bg-emerald-600 text-white shadow-sm" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setStatusFilter(opt.id)}
-                  className={cn(
-                    "min-h-[36px] touch-manipulation rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
-                    statusFilter === opt.id
-                      ? opt.active
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        {(
+          [
+            { id: "all", label: "ทุกสถานะ", active: "bg-foreground text-background shadow-sm" },
+            { id: "pending", label: "ยังไม่เช็ก", active: "bg-amber-500 text-white shadow-sm" },
+            { id: "settled", label: "รับ/จ่ายแล้ว", active: "bg-emerald-600 text-white shadow-sm" },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setStatusFilter(opt.id)}
+            className={cn(
+              "inline-flex shrink-0 touch-manipulation items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-all",
+              statusFilter === opt.id
+                ? opt.active
+                : "border border-border/60 bg-card/90 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
 
       {/* Checklist Cards */}
       {loading ? (
@@ -948,164 +936,188 @@ export default function TransactionsPage() {
                 )}
               >
                 {/* Main Row */}
-                <div className="flex items-start gap-3 p-3.5 sm:items-center sm:p-4">
-                  {/* Checklist Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => toggleSettled(tx)}
-                    aria-label={isSettled ? "ยกเลิกสถานะ" : isIncome ? "ติ๊กรับเงินแล้ว" : "ติ๊กจ่ายเงินแล้ว"}
-                    className={cn(
-                      "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 transition-all active:scale-90 sm:mt-0",
-                      isSettled
-                        ? "border-emerald-500 bg-emerald-500 text-white shadow-sm"
-                        : "border-border bg-background text-transparent hover:border-emerald-500/60"
-                    )}
-                  >
-                    <Check className="h-4.5 w-4.5" strokeWidth={3} />
-                  </button>
-
-                  {/* Center Info */}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-0.5 text-sm font-bold sm:text-base",
-                          isSettled ? "text-foreground/70 line-through" : "text-foreground"
-                        )}
-                      >
-                        {tx.description || "ไม่ระบุชื่อรายการ"}
-                      </span>
-
-                      <span
-                        className={cn(
-                          "inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                          isSettled
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-amber-500/12 text-amber-700 dark:text-amber-300"
-                        )}
-                      >
-                        {isIncome
-                          ? isSettled ? "รับแล้ว" : "ยังไม่รับ"
-                          : isSettled ? "จ่ายแล้ว" : "ยังไม่จ่าย"}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <span>{new Date(tx.date).toLocaleDateString("th-TH")}</span>
-                      {tx.recurringId && (
-                        <span className="inline-flex items-center rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
-                          มาตรฐาน
-                        </span>
+                <div className="p-3.5 sm:flex sm:items-center sm:gap-3 sm:p-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                    {/* Checklist Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => toggleSettled(tx)}
+                      aria-label={isSettled ? "ยกเลิกสถานะ" : isIncome ? "ติ๊กรับเงินแล้ว" : "ติ๊กจ่ายเงินแล้ว"}
+                      className={cn(
+                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 transition-all active:scale-90 sm:mt-0",
+                        isSettled
+                          ? "border-emerald-500 bg-emerald-500 text-white shadow-sm"
+                          : "border-border bg-background text-transparent hover:border-emerald-500/60"
                       )}
-                      {tx.category && (
+                    >
+                      <Check className="h-4.5 w-4.5" strokeWidth={3} />
+                    </button>
+
+                    {/* Info Block (full width on mobile) */}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
                         <span
-                          className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                          style={{
-                            backgroundColor: `${tx.category.color}20`,
-                            color: tx.category.color,
-                          }}
+                          className={cn(
+                            "min-w-0 flex-1 truncate text-sm font-bold sm:text-base",
+                            isSettled ? "text-foreground/70 line-through" : "text-foreground"
+                          )}
                         >
-                          {tx.category.name}
+                          {tx.description || "ไม่ระบุชื่อรายการ"}
                         </span>
-                      )}
-                      {(() => {
-                        if (tx.linkedPotId) {
-                          const potName = savingPots.find((p) => p.id === tx.linkedPotId)?.name || "กระปุกออม"
-                          const synced = Boolean(tx.linkedSavingTxId)
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => openLinkDialog(tx)}
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition",
-                                synced
-                                  ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300"
-                                  : "bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300"
-                              )}
-                            >
-                              <PiggyBank className="h-3 w-3" />
-                              {synced ? `ฝากเข้า ${potName} แล้ว` : `ผูก ${potName} (ติ๊กเพื่อฝาก)`}
-                            </button>
-                          )
-                        }
-                        if (tx.linkedDebtId) {
-                          const debtName = debts.find((d) => d.id === tx.linkedDebtId)?.name || "หนี้สิน"
-                          const synced = Boolean(tx.linkedDebtPaymentId)
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => openLinkDialog(tx)}
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition",
-                                synced
-                                  ? "bg-rose-600/15 text-rose-700 dark:text-rose-300"
-                                  : "bg-rose-500/10 text-rose-700 ring-1 ring-rose-500/30 dark:text-rose-300"
-                              )}
-                            >
-                              <Landmark className="h-3 w-3" />
-                              {synced ? `ตัดยอด ${debtName} แล้ว` : `ผูก ${debtName} (ติ๊กเพื่อตัดยอด)`}
-                            </button>
-                          )
-                        }
-                        const kind = detectLinkKind(tx)
-                        if (kind === "investment") {
-                          return (
-                            <Link
-                              href="/finance/investments"
-                              className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300"
-                            >
-                              <TrendingUp className="h-3 w-3" /> ไปพอร์ตลงทุน
-                            </Link>
-                          )
-                        }
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => openLinkDialog(tx)}
-                            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300"
-                          >
-                            <Link2 className="h-3 w-3" /> ผูกออม/หนี้
-                          </button>
-                        )
-                      })()}
-                    </div>
 
-                    {/* Sub-item budget progress bar (when sub-items exist) */}
-                    {subItems.length > 0 && (
-                      <div className="max-w-md pt-1.5">
-                        <div className="mb-1 flex items-center justify-between text-[11px]">
-                          <span className="text-muted-foreground">
-                            ใช้ไปแล้ว <strong className="tabular-nums text-foreground">฿{subTotal.toLocaleString()}</strong> / ฿{tx.amount.toLocaleString()}
-                          </span>
-                          <span
-                            className={cn(
-                              "font-semibold tabular-nums",
-                              isOver ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
-                            )}
-                          >
-                            {isOver
-                              ? `เกิน ฿${Math.abs(remaining).toLocaleString()}`
-                              : `เหลือ ฿${remaining.toLocaleString()}`}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={cn(
-                              "h-full rounded-full transition-all duration-300",
-                              isOver ? "bg-rose-500" : "bg-emerald-500"
-                            )}
-                            style={{ width: `${spentPct}%` }}
-                          />
-                        </div>
+                        {/* Mobile amount aligned top-right with title */}
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center gap-0.5 text-sm font-bold tabular-nums sm:hidden",
+                            isIncome
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          )}
+                        >
+                          {isIncome ? (
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          ) : (
+                            <ArrowDownRight className="h-3.5 w-3.5" />
+                          )}
+                          ฿{tx.amount.toLocaleString()}
+                        </span>
                       </div>
-                    )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            isSettled
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                          )}
+                        >
+                          {isIncome
+                            ? isSettled ? "รับแล้ว" : "ยังไม่รับ"
+                            : isSettled ? "จ่ายแล้ว" : "ยังไม่จ่าย"}
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap">
+                          {new Date(tx.date).toLocaleDateString("th-TH")}
+                        </span>
+                        {tx.recurringId && (
+                          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                            มาตรฐาน
+                          </span>
+                        )}
+                        {tx.category && (
+                          <span
+                            className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: `${tx.category.color}20`,
+                              color: tx.category.color,
+                            }}
+                          >
+                            {tx.category.name}
+                          </span>
+                        )}
+                        {(() => {
+                          if (tx.linkedPotId) {
+                            const potName = savingPots.find((p) => p.id === tx.linkedPotId)?.name || "กระปุกออม"
+                            const synced = Boolean(tx.linkedSavingTxId)
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openLinkDialog(tx)}
+                                className={cn(
+                                  "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold transition",
+                                  synced
+                                    ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300"
+                                )}
+                              >
+                                <PiggyBank className="h-3 w-3 shrink-0" />
+                                <span className="truncate">
+                                  {synced ? `ฝากเข้า ${potName}` : `ผูก ${potName}`}
+                                </span>
+                              </button>
+                            )
+                          }
+                          if (tx.linkedDebtId) {
+                            const debtName = debts.find((d) => d.id === tx.linkedDebtId)?.name || "หนี้สิน"
+                            const synced = Boolean(tx.linkedDebtPaymentId)
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openLinkDialog(tx)}
+                                className={cn(
+                                  "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold transition",
+                                  synced
+                                    ? "bg-rose-600/15 text-rose-700 dark:text-rose-300"
+                                    : "bg-rose-500/10 text-rose-700 ring-1 ring-rose-500/30 dark:text-rose-300"
+                                )}
+                              >
+                                <Landmark className="h-3 w-3 shrink-0" />
+                                <span className="truncate">
+                                  {synced ? `ตัดยอด ${debtName}` : `ผูก ${debtName}`}
+                                </span>
+                              </button>
+                            )
+                          }
+                          const kind = detectLinkKind(tx)
+                          if (kind === "investment") {
+                            return (
+                              <Link
+                                href="/finance/investments"
+                                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300"
+                              >
+                                <TrendingUp className="h-3 w-3 shrink-0" /> พอร์ตลงทุน
+                              </Link>
+                            )
+                          }
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => openLinkDialog(tx)}
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300"
+                            >
+                              <Link2 className="h-3 w-3 shrink-0" /> ผูกออม/หนี้
+                            </button>
+                          )
+                        })()}
+                      </div>
+
+                      {/* Sub-item budget progress bar (when sub-items exist) */}
+                      {subItems.length > 0 && (
+                        <div className="max-w-md pt-1">
+                          <div className="mb-1 flex items-center justify-between text-[11px]">
+                            <span className="text-muted-foreground">
+                              ใช้ไปแล้ว <strong className="tabular-nums text-foreground">฿{subTotal.toLocaleString()}</strong> / ฿{tx.amount.toLocaleString()}
+                            </span>
+                            <span
+                              className={cn(
+                                "font-semibold tabular-nums",
+                                isOver ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
+                              )}
+                            >
+                              {isOver
+                                ? `เกิน ฿${Math.abs(remaining).toLocaleString()}`
+                                : `เหลือ ฿${remaining.toLocaleString()}`}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={cn(
+                                "h-full rounded-full transition-all duration-300",
+                                isOver ? "bg-rose-500" : "bg-emerald-500"
+                              )}
+                              style={{ width: `${spentPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Right: Amount & Actions */}
-                  <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                  {/* Actions (bottom-right row on mobile, inline right on desktop) */}
+                  <div className="mt-2 flex items-center justify-end gap-1 border-t border-border/40 pt-2 sm:mt-0 sm:shrink-0 sm:gap-2 sm:border-t-0 sm:pt-0">
                     <span
                       className={cn(
-                        "inline-flex items-center gap-0.5 text-sm font-bold tabular-nums sm:text-base",
+                        "hidden items-center gap-0.5 text-base font-bold tabular-nums sm:inline-flex",
                         isIncome
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-rose-600 dark:text-rose-400"
@@ -1124,7 +1136,7 @@ export default function TransactionsPage() {
                         type="button"
                         onClick={() => toggleExpand(tx.id)}
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition",
+                          "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition",
                           isExpanded
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                             : "bg-muted/80 text-muted-foreground hover:text-foreground"
@@ -1187,7 +1199,7 @@ export default function TransactionsPage() {
                       />
                       <Input
                         type="number"
-                        step="0.01"
+                        step="0.001"
                         min="0"
                         placeholder="จำนวนเงิน"
                         value={draft.amount}

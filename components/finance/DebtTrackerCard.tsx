@@ -217,7 +217,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
             id="debt-total"
             name="totalAmount"
             type="number"
-            step="0.01"
+            step="0.001"
             min="1"
             required
             defaultValue={initial?.totalAmount ?? ""}
@@ -230,7 +230,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
             id="debt-balance"
             name="currentBalance"
             type="number"
-            step="0.01"
+            step="0.001"
             min="0"
             required
             defaultValue={initial?.currentBalance ?? ""}
@@ -246,7 +246,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
             id="debt-rate"
             name="interestRate"
             type="number"
-            step="0.01"
+            step="0.001"
             min="0"
             defaultValue={initial?.interestRate ?? 0}
           />
@@ -257,7 +257,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
             id="debt-min"
             name="minimumPayment"
             type="number"
-            step="0.01"
+            step="0.001"
             min="0"
             defaultValue={initial?.minimumPayment ?? 0}
           />
@@ -548,7 +548,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
               <Input
                 id="pay-amount"
                 type="number"
-                step="0.01"
+                step="0.001"
                 min="1"
                 required
                 value={payAmount}
@@ -586,7 +586,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
                       <Input
                         id="pay-interest"
                         type="number"
-                        step="0.01"
+                        step="0.001"
                         min="0"
                         value={customInterest}
                         onChange={(e) => setCustomInterest(e.target.value)}

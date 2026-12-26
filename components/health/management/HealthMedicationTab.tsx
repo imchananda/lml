@@ -152,7 +152,7 @@ export function HealthMedicationTab({ onChanged }: { onChanged?: () => void }) {
                 </div>
                 <div>
                   <Label className="text-xs">ขนาด *</Label>
-                  <Input required type="number" step="0.01" value={dosage} onChange={(e) => setDosage(e.target.value)} placeholder="1000" className="h-9 text-xs" />
+                  <Input required type="number" step="0.001" value={dosage} onChange={(e) => setDosage(e.target.value)} placeholder="1000" className="h-9 text-xs" />
                 </div>
                 <div>
                   <Label className="text-xs">หน่วย *</Label>

@@ -2,15 +2,15 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { TrendingUp, BarChart4, Bitcoin, Plus, Loader2, RefreshCw, ArrowUpRight, ArrowDownRight, Edit2, Trash2, LineChart, Coins, Building, FileText, Target, PieChart, Calculator } from "lucide-react"
+import { TrendingUp, BarChart4, Bitcoin, Plus, Loader2, RefreshCw, ArrowUpRight, ArrowDownRight, Edit2, Trash2, LineChart, Coins, Building, FileText, Target, PieChart, Calculator, ChevronDown } from "lucide-react"
 import { PortfolioTreemap } from "@/components/charts/PortfolioTreemap"
 import { PortfolioRebalancingAlert } from "@/components/PortfolioRebalancingAlert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from "recharts"
 
 type AssetType = 'STOCK' | 'ETF' | 'MUTUAL_FUND' | 'GOLD' | 'CRYPTO' | 'BOND' | 'REAL_ESTATE' | 'OTHER'
@@ -60,6 +60,10 @@ export default function InvestmentsPage() {
   const [activeAsset, setActiveAsset] = useState<Investment | null>(null)
   const [actionType, setActionType] = useState<'BUY' | 'SELL' | 'UPDATE_PRICE' | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [logTransaction, setLogTransaction] = useState(true)
+  const [priceMode, setPriceMode] = useState<'UNIT' | 'TOTAL'>('UNIT')
+  const [showAllocation, setShowAllocation] = useState(false)
+  const [showDca, setShowDca] = useState(false)
   
   // Drill-down State
   const [drillDownAsset, setDrillDownAsset] = useState<Investment | null>(null)
@@ -92,7 +96,7 @@ export default function InvestmentsPage() {
   const fetchData = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/finance/investments')
+      const res = await fetch('/api/finance/investments', { cache: 'no-store' })
       if (res.ok) setAssets(await res.json())
     } catch {}
     setLoading(false)
@@ -186,14 +190,21 @@ export default function InvestmentsPage() {
     
     try {
       if (actionType === 'UPDATE_PRICE') {
-        const payload = { ...activeAsset, currentPrice: Number(fd.get('price')) }
+        const inputVal = Number(fd.get('price'))
+        const nextUnitPrice =
+          priceMode === 'TOTAL'
+            ? activeAsset.quantity > 0
+              ? inputVal / activeAsset.quantity
+              : inputVal
+            : inputVal
+        const payload = { ...activeAsset, currentPrice: nextUnitPrice }
         const res = await fetch('/api/finance/investments', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         })
         if (!res.ok) throw new Error()
-        toast.success('อัปเดตราคาตลาดสำเร็จ!')
+        toast.success(priceMode === 'TOTAL' ? 'อัปเดตมูลค่ารวมปัจจุบันสำเร็จ!' : 'อัปเดตราคาตลาดสำเร็จ!')
       } else {
         const payload = {
           investmentId: activeAsset.id,
@@ -202,7 +213,8 @@ export default function InvestmentsPage() {
           price: Number(fd.get('price')),
           fee: Number(fd.get('fee') || 0),
           date: new Date(fd.get('date') as string).toISOString(),
-          note: fd.get('note')
+          note: fd.get('note'),
+          logTransaction,
         }
         const res = await fetch('/api/finance/investments/transactions', {
           method: 'POST', 
@@ -218,10 +230,12 @@ export default function InvestmentsPage() {
       
       setActiveAsset(null)
       setActionType(null)
+      setLogTransaction(true)
+      setPriceMode('UNIT')
       
       fetchData().then(() => {
         if (drillDownAsset) {
-           fetch('/api/finance/investments').then(r => r.json()).then(data => {
+           fetch('/api/finance/investments', { cache: 'no-store' }).then(r => r.json()).then(data => {
               const updated = data.find((a: any) => a.id === drillDownAsset.id)
               if (updated) setDrillDownAsset(updated)
            })
@@ -251,73 +265,96 @@ export default function InvestmentsPage() {
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-gradient inline-block w-fit">Investment Portfolio 📈</h2>
-          <p className="text-muted-foreground">ติดตามพอร์ตการลงทุนและกำไร/ขาดทุนแบบรวมศูนย์</p>
+    <div className="mx-auto max-w-6xl space-y-4 animate-in fade-in duration-300 pb-20">
+      {/* Compact Header (1 row on mobile) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-1.5 truncate text-lg font-bold tracking-tight text-foreground sm:gap-2 sm:text-2xl">
+            <TrendingUp className="h-5 w-5 shrink-0 text-blue-500 sm:h-6 sm:w-6" />
+            <span className="truncate">การลงทุน</span>
+          </h1>
+          <p className="hidden text-xs text-muted-foreground sm:block">
+            ติดตามพอร์ตการลงทุนและกำไร/ขาดทุนแบบรวมศูนย์
+          </p>
         </div>
         
-        <div className="flex items-center gap-2">
-          <Button variant="outline" className="border-white/10 bg-black/20" onClick={handleSyncPrices} disabled={syncing}>
-            {syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-            Sync ราคาล่าสุด
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Sync ราคาล่าสุด"
+            title="Sync ราคาล่าสุดจากตลาด"
+            className="h-9 w-9 p-0 sm:w-auto sm:px-3"
+            onClick={handleSyncPrices}
+            disabled={syncing}
+          >
+            {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            <span className="ml-1.5 hidden sm:inline">Sync ราคาล่าสุด</span>
           </Button>
           <Dialog open={openNew} onOpenChange={(val) => { setOpenNew(val); if (!val) setEditAsset(null); }}>
-            <DialogTrigger render={<Button className="bg-blue-600 hover:bg-blue-700 shadow-md text-white" />}>
-              <Plus className="mr-2 h-4 w-4" />เพิ่มสินทรัพย์ใหม่
+            <DialogTrigger
+              render={<Button size="sm" className="h-9 bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 sm:text-sm" />}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              <span className="sm:hidden">เพิ่ม</span>
+              <span className="hidden sm:inline">เพิ่มสินทรัพย์</span>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px] glass-card border-white/10">
+            <DialogContent className="sm:max-w-[425px] glass-card border-border/60">
               <DialogHeader>
-                <DialogTitle>{editAsset ? 'แก้ไขสินทรัพย์' : 'เพิ่มสินทรัพย์ (Initial Setup)'}</DialogTitle>
+                <DialogTitle>{editAsset ? 'แก้ไขสินทรัพย์' : 'เพิ่มสินทรัพย์ใหม่'}</DialogTitle>
                 <DialogDescription>ตั้งค่าข้อมูลเริ่มต้นของสินทรัพย์ที่คุณถืออยู่</DialogDescription>
               </DialogHeader>
-              <form onSubmit={handleAssetSubmit} className="space-y-4 pt-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>ชื่อสินทรัพย์ / Name</Label>
-                    <Input name="name" required defaultValue={editAsset?.name || ""} placeholder="เช่น PTT, Bitcoin" />
+              <form key={editAsset?.id ?? "new"} onSubmit={handleAssetSubmit} className="space-y-4 pt-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>ชื่อสินทรัพย์</Label>
+                    <Input name="name" required defaultValue={editAsset?.name || ""} placeholder="เช่น PTT, กบข., S&P500" />
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <Label>ตัวย่อ / Ticker</Label>
-                    <Input name="ticker" defaultValue={editAsset?.ticker || ""} placeholder="PTT, BTC" />
+                    <Input name="ticker" defaultValue={editAsset?.ticker || ""} placeholder="เช่น PTT.BK, BTC-USD" />
                   </div>
                 </div>
+                <p className="-mt-2 text-[11px] text-muted-foreground">
+                  หุ้นไทยใส่ <code className="font-mono">.BK</code> เพื่อดึงราคาอัตโนมัติ (เช่น <code className="font-mono">PTT.BK</code>) · เว้นว่างได้สำหรับ กบข./PVD/กองทุนไทย
+                </p>
                 
-                <div className="space-y-2">
-                  <Label>ประเภท / Asset Type</Label>
-                  <Select name="assetType" defaultValue={editAsset?.assetType || 'STOCK'}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="STOCK">หุ้น (Stock)</SelectItem>
-                      <SelectItem value="ETF">กองทุนรวมดัชนี (ETF)</SelectItem>
-                      <SelectItem value="MUTUAL_FUND">กองทุนรวม (Mutual Fund)</SelectItem>
-                      <SelectItem value="CRYPTO">คริปโทเคอร์เรนซี (Crypto)</SelectItem>
-                      <SelectItem value="GOLD">ทองคำ (Gold)</SelectItem>
-                      <SelectItem value="REAL_ESTATE">อสังหาริมทรัพย์ (Real Estate)</SelectItem>
-                      <SelectItem value="BOND">พันธบัตร/หุ้นกู้ (Bond)</SelectItem>
-                      <SelectItem value="OTHER">อื่นๆ (Other)</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="space-y-1.5">
+                  <Label htmlFor="inv-asset-type">ประเภทสินทรัพย์</Label>
+                  <select
+                    id="inv-asset-type"
+                    name="assetType"
+                    defaultValue={editAsset?.assetType || 'STOCK'}
+                    className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                  >
+                    <option value="STOCK">หุ้น (Stock)</option>
+                    <option value="ETF">กองทุนรวมดัชนี (ETF)</option>
+                    <option value="MUTUAL_FUND">กองทุนรวม (Mutual Fund)</option>
+                    <option value="CRYPTO">คริปโทเคอร์เรนซี (Crypto)</option>
+                    <option value="GOLD">ทองคำ (Gold)</option>
+                    <option value="REAL_ESTATE">อสังหาริมทรัพย์ (Real Estate)</option>
+                    <option value="BOND">พันธบัตร/หุ้นกู้ (Bond)</option>
+                    <option value="OTHER">อื่นๆ (Other)</option>
+                  </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>จำนวนหน่วย / Quantity</Label>
-                    <Input name="quantity" type="number" step="any" required defaultValue={editAsset?.quantity ?? ""} min="0" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>จำนวนหน่วย</Label>
+                    <Input name="quantity" type="number" step="any" required defaultValue={editAsset?.quantity ?? 1} min="0" />
                   </div>
-                  <div className="space-y-2">
-                    <Label>ต้นทุนรวม (฿) / Total Cost</Label>
+                  <div className="space-y-1.5">
+                    <Label>ต้นทุนรวม (฿)</Label>
                     <Input name="costBasis" type="number" step="any" required defaultValue={editAsset?.costBasis ?? ""} min="0" />
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <Label>ราคาตลาดต่อหน่วย (฿) / Current Price</Label>
-                  <Input name="currentPrice" type="number" step="any" defaultValue={editAsset?.currentPrice ?? ""} min="0" placeholder="เว้นว่างได้" />
+                <div className="space-y-1.5">
+                  <Label>ราคาตลาดต่อหน่วย (฿)</Label>
+                  <Input name="currentPrice" type="number" step="any" defaultValue={editAsset?.currentPrice ?? ""} min="0" placeholder="เว้นว่างได้ (ใช้ทุนเฉลี่ยแทน)" />
                 </div>
 
-                <Button type="submit" disabled={formLoading} className="w-full bg-blue-600 hover:bg-blue-700 text-white h-12 rounded-xl shadow-lg mt-4">
+                <Button type="submit" disabled={formLoading} className="w-full bg-blue-600 hover:bg-blue-700 text-white h-11 rounded-xl shadow-md">
                   {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {editAsset ? 'อัปเดตข้อมูล' : 'บันทึกสินทรัพย์'}
                 </Button>
@@ -332,94 +369,37 @@ export default function InvestmentsPage() {
       ) : (
         <>
           {assets.length > 0 && (
-            <>
-            <div className="grid gap-6 md:grid-cols-3">
-              <Card className="col-span-full md:col-span-1 glass-card shadow-lg shadow-blue-500/5 bg-gradient-to-br from-blue-500/5 to-indigo-500/5 border-blue-500/20">
-                <CardHeader className="pb-2"><CardTitle className="text-lg text-blue-700 dark:text-blue-400">Total Portfolio Value</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="text-4xl font-bold text-foreground">฿{totalValue.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
-                  <div className="flex flex-col gap-4 mt-4">
-                     <div>
-                        <p className="text-xs text-muted-foreground">ต้นทุนรวม (Total Cost)</p>
-                        <p className="text-lg font-medium">฿{totalCost.toLocaleString(undefined, {maximumFractionDigits: 2})}</p>
-                     </div>
-                     <div className="w-full h-px bg-border/50"></div>
-                     <div>
-                        <p className="text-xs text-muted-foreground">กำไร/ขาดทุนรวม (Total P/L)</p>
-                        <div className="flex items-center gap-2">
-                           <p className={`text-lg font-bold ${isTotalPositive ? 'text-emerald-500' : 'text-rose-500'}`}>
-                              {isTotalPositive ? '+' : ''}฿{totalPL.toLocaleString(undefined, {maximumFractionDigits: 2})}
-                           </p>
-                           <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold ${isTotalPositive ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'}`}>
-                              {isTotalPositive ? '+' : ''}{totalPLPct.toFixed(2)}%
-                           </span>
-                        </div>
-                     </div>
+            <Card className="glass-card border-blue-500/20 bg-gradient-to-br from-blue-500/5 to-indigo-500/5 shadow-sm">
+              <CardContent className="p-4">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-blue-700 dark:text-blue-400">มูลค่าพอร์ตรวม</p>
+                    <div className="text-2xl font-bold tabular-nums text-foreground sm:text-3xl">
+                      ฿{totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-
-              <Card className="col-span-full md:col-span-2 glass-card shadow-lg shadow-black/5">
-                <CardHeader className="pb-2">
-                   <CardTitle className="text-lg flex items-center gap-2">
-                      <PieChart className="h-5 w-5 text-indigo-500" />
-                      การกระจายความเสี่ยง (Asset Allocation)
-                   </CardTitle>
-                   <CardDescription>สัดส่วนสินทรัพย์แยกตามประเภท (Treemap)</CardDescription>
-                </CardHeader>
-                <CardContent className="p-4 pt-0">
-                   <PortfolioTreemap data={assets} />
-                </CardContent>
-              </Card>
-
-              <Card className="col-span-full md:col-span-1 glass-card shadow-lg shadow-black/5 flex flex-col">
-                <CardHeader className="pb-2">
-                   <CardTitle className="text-lg flex items-center gap-2">
-                      <Target className="h-5 w-5 text-fuchsia-500" />
-                      สัดส่วนตามประเภท
-                   </CardTitle>
-                   <CardDescription>สรุปมูลค่าแยกตาม Asset Class</CardDescription>
-                </CardHeader>
-                <CardContent className="p-4 pt-0 flex-1 overflow-y-auto max-h-[350px]">
-                   <div className="space-y-4 pr-2">
-                     {Object.entries(
-                       assets.reduce((acc, asset) => {
-                         const avgCost = asset.quantity > 0 ? asset.costBasis / asset.quantity : 0
-                         const currentPrice = asset.currentPrice || avgCost
-                         const val = currentPrice * asset.quantity
-                         if (!acc[asset.assetType]) acc[asset.assetType] = 0
-                         acc[asset.assetType] += val
-                         return acc
-                       }, {} as Record<string, number>)
-                     )
-                     .sort(([, a], [, b]) => b - a)
-                     .map(([type, value]) => {
-                       const pct = totalValue > 0 ? (value / totalValue) * 100 : 0
-                       const color = assetColors[type as AssetType] || '#64748b'
-                       return (
-                         <div key={type} className="space-y-1">
-                           <div className="flex justify-between items-center text-sm">
-                             <div className="flex items-center gap-2 font-medium">
-                               <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
-                               {assetTypeLabels[type as AssetType] ?? type}
-                             </div>
-                             <span className="font-bold">฿{value.toLocaleString(undefined, {maximumFractionDigits: 0})}</span>
-                           </div>
-                           <div className="flex justify-between items-center text-xs">
-                             <div className="h-1.5 flex-1 mx-2 overflow-hidden rounded-full bg-secondary">
-                               <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color }} />
-                             </div>
-                             <span className="text-muted-foreground w-8 text-right">{pct.toFixed(1)}%</span>
-                           </div>
-                         </div>
-                       )
-                     })}
-                   </div>
-                </CardContent>
-              </Card>
-            </div>
-            <PortfolioRebalancingAlert currentAllocation={currentAllocationRecord} />
-            </>
+                  <div className="flex items-center gap-4 text-right">
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">ต้นทุนรวม</p>
+                      <p className="text-sm font-semibold tabular-nums">
+                        ฿{totalCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">กำไร/ขาดทุนรวม</p>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <span className={cn("text-sm font-bold tabular-nums", isTotalPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
+                          {isTotalPositive ? '+' : ''}฿{totalPL.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                        </span>
+                        <span className={cn("inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums", isTotalPositive ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-rose-500/10 text-rose-600 dark:text-rose-400")}>
+                          {isTotalPositive ? '+' : ''}{totalPLPct.toFixed(2)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           )}
 
           {assets.length === 0 ? (
@@ -431,7 +411,7 @@ export default function InvestmentsPage() {
               </Button>
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 mt-6">
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
               {assets.map((asset) => {
                 const avgCost = asset.quantity > 0 ? asset.costBasis / asset.quantity : 0
                 const currentPrice = asset.currentPrice || avgCost
@@ -444,45 +424,47 @@ export default function InvestmentsPage() {
                 const colorCode = assetColors[asset.assetType] || '#64748b'
 
                 return (
-                  <Card key={asset.id} className="glass-card hover-lift shadow-lg shadow-black/5 group relative overflow-hidden flex flex-col">
+                  <Card key={asset.id} className="glass-card shadow-sm group relative overflow-hidden flex flex-col">
                     <div className="absolute top-0 left-0 w-1 h-full" style={{ backgroundColor: colorCode }} />
-                    <CardHeader className="pb-0 flex flex-row items-start justify-between">
-                      <div className="flex-1 cursor-pointer" onClick={() => setDrillDownAsset(asset)}>
-                         <div className="flex items-center gap-3">
-                           <div className="h-10 w-10 rounded-xl flex items-center justify-center shadow-inner" style={{ backgroundColor: colorCode + '20', color: colorCode }}>
-                             <Icon className="h-5 w-5" />
+                    <CardHeader className="pb-0 pt-3.5 px-4 flex flex-row items-start justify-between">
+                      <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setDrillDownAsset(asset)}>
+                         <div className="flex items-center gap-2.5">
+                           <div className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center" style={{ backgroundColor: colorCode + '20', color: colorCode }}>
+                             <Icon className="h-4.5 w-4.5" />
                            </div>
-                           <div>
-                             <CardTitle className="text-base flex items-center gap-2 transition-colors hover:opacity-80">
+                           <div className="min-w-0">
+                             <CardTitle className="truncate text-sm font-bold sm:text-base">
                                {asset.name}
                              </CardTitle>
-                             <p className="text-xs font-semibold text-muted-foreground mt-0.5">{asset.ticker || asset.assetType}</p>
+                             <p className="truncate text-[11px] font-medium text-muted-foreground">
+                               {asset.ticker ? `${asset.ticker} · ` : ''}{assetTypeLabels[asset.assetType] ?? asset.assetType}
+                             </p>
                            </div>
                          </div>
                       </div>
-                      <div className="flex gap-1 -mr-2">
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-amber-500" onClick={() => { setEditAsset(asset); setOpenNew(true); }}>
-                          <Edit2 className="h-3 w-3" />
+                      <div className="flex shrink-0 gap-0.5 -mr-1">
+                        <Button variant="ghost" size="icon" aria-label="แก้ไข" className="h-7 w-7 text-muted-foreground hover:text-amber-500" onClick={() => { setEditAsset(asset); setOpenNew(true); }}>
+                          <Edit2 className="h-3.5 w-3.5" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-rose-500" onClick={() => handleDeleteAsset(asset.id)}>
-                          <Trash2 className="h-3 w-3" />
+                        <Button variant="ghost" size="icon" aria-label="ลบ" className="h-7 w-7 text-muted-foreground hover:text-rose-500" onClick={() => handleDeleteAsset(asset.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
                     </CardHeader>
                     
-                    <CardContent className="pt-4 flex-1 flex flex-col justify-between">
-                      <div className="space-y-3">
+                    <CardContent className="px-4 pb-3.5 pt-3 flex-1 flex flex-col justify-between">
+                      <div className="space-y-2.5">
                         {/* Value Row */}
                         <div className="flex justify-between items-end">
                            <div>
-                              <p className="text-xs text-muted-foreground">Market Value</p>
-                              <div className="text-xl font-bold">฿{marketVal.toLocaleString(undefined, {maximumFractionDigits: 2})}</div>
+                              <p className="text-[11px] text-muted-foreground">มูลค่าปัจจุบัน</p>
+                              <div className="text-lg font-bold tabular-nums">฿{marketVal.toLocaleString(undefined, {maximumFractionDigits: 2})}</div>
                            </div>
                            <div className="text-right">
-                              <div className={`text-sm font-bold ${isPositive ? 'text-emerald-500' : 'text-rose-500'}`}>
+                              <div className={cn("text-xs font-bold tabular-nums", isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
                                  {isPositive ? '+' : ''}฿{pl.toLocaleString(undefined, {maximumFractionDigits: 2})}
                               </div>
-                              <div className={`text-xs font-semibold ${isPositive ? 'text-emerald-500/80' : 'text-rose-500/80'}`}>
+                              <div className={cn("text-[11px] font-semibold tabular-nums", isPositive ? "text-emerald-600/80 dark:text-emerald-400/80" : "text-rose-600/80 dark:text-rose-400/80")}>
                                  ({isPositive ? '+' : ''}{plPct.toFixed(2)}%)
                               </div>
                            </div>
@@ -491,28 +473,28 @@ export default function InvestmentsPage() {
                         <div className="h-px w-full bg-border/50" />
 
                         {/* Details Row */}
-                        <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div className="grid grid-cols-2 gap-2 text-xs">
                            <div>
-                              <p className="text-xs text-muted-foreground">Holdings (หน่วย)</p>
-                              <p className="font-medium">{asset.quantity.toLocaleString(undefined, {maximumFractionDigits: 6})}</p>
+                              <p className="text-[10px] text-muted-foreground">จำนวนหน่วย</p>
+                              <p className="font-semibold tabular-nums">{asset.quantity.toLocaleString(undefined, {maximumFractionDigits: 6})}</p>
                            </div>
                            <div className="text-right">
-                              <p className="text-xs text-muted-foreground">Avg Cost (ทุนเฉลี่ย)</p>
-                              <p className="font-medium">฿{avgCost.toLocaleString(undefined, {maximumFractionDigits: 4})}</p>
+                              <p className="text-[10px] text-muted-foreground">ทุนเฉลี่ย</p>
+                              <p className="font-semibold tabular-nums">฿{avgCost.toLocaleString(undefined, {maximumFractionDigits: 4})}</p>
                            </div>
                         </div>
                       </div>
 
                       {/* Action Buttons */}
-                      <div className="flex gap-2 mt-5">
-                        <Button variant="outline" size="sm" className="w-1/3 text-xs bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-emerald-500/20" onClick={() => { setActiveAsset(asset); setActionType('BUY'); }}>
-                          Buy
+                      <div className="grid grid-cols-3 gap-1.5 mt-3.5">
+                        <Button variant="outline" size="sm" className="h-8 text-xs bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 border-emerald-500/25 dark:text-emerald-300" onClick={() => { setActiveAsset(asset); setActionType('BUY'); setLogTransaction(true); }}>
+                          ซื้อ
                         </Button>
-                        <Button variant="outline" size="sm" className="w-1/3 text-xs bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 border-rose-500/20" onClick={() => { setActiveAsset(asset); setActionType('SELL'); }}>
-                          Sell
+                        <Button variant="outline" size="sm" className="h-8 text-xs bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 border-rose-500/25 dark:text-rose-300" onClick={() => { setActiveAsset(asset); setActionType('SELL'); setLogTransaction(true); }}>
+                          ขาย
                         </Button>
-                        <Button variant="outline" size="sm" className="w-1/3 text-xs bg-secondary/50 hover:bg-secondary border-border/50" onClick={() => { setActiveAsset(asset); setActionType('UPDATE_PRICE'); }}>
-                          <RefreshCw className="h-3 w-3 mr-1" /> Price
+                        <Button variant="outline" size="sm" className="h-8 text-xs bg-secondary/50 hover:bg-secondary border-border/50" onClick={() => { setActiveAsset(asset); setActionType('UPDATE_PRICE'); setPriceMode('UNIT'); }}>
+                          อัปเดตราคา
                         </Button>
                       </div>
                     </CardContent>
@@ -521,22 +503,85 @@ export default function InvestmentsPage() {
               })}
             </div>
           )}
+
+          {/* Collapsible Asset Allocation & Rebalancing */}
+          {assets.length > 0 && (
+            <div className="rounded-2xl border border-border/60 bg-card/90 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowAllocation((v) => !v)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-bold text-foreground transition hover:bg-muted/40"
+              >
+                <span className="flex items-center gap-2">
+                  <PieChart className="h-4 w-4 text-indigo-500" />
+                  สัดส่วนสินทรัพย์ &amp; Rebalancing
+                </span>
+                <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", showAllocation && "rotate-180")} />
+              </button>
+              {showAllocation && (
+                <div className="space-y-4 border-t border-border/50 p-4">
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div className="md:col-span-2">
+                      <PortfolioTreemap data={assets} />
+                    </div>
+                    <div className="space-y-3 overflow-y-auto max-h-[320px] pr-1">
+                      {Object.entries(
+                        assets.reduce((acc, asset) => {
+                          const avgCost = asset.quantity > 0 ? asset.costBasis / asset.quantity : 0
+                          const currentPrice = asset.currentPrice || avgCost
+                          const val = currentPrice * asset.quantity
+                          if (!acc[asset.assetType]) acc[asset.assetType] = 0
+                          acc[asset.assetType] += val
+                          return acc
+                        }, {} as Record<string, number>)
+                      )
+                      .sort(([, a], [, b]) => b - a)
+                      .map(([type, value]) => {
+                        const pct = totalValue > 0 ? (value / totalValue) * 100 : 0
+                        const color = assetColors[type as AssetType] || '#64748b'
+                        return (
+                          <div key={type} className="space-y-1">
+                            <div className="flex justify-between items-center text-xs">
+                              <div className="flex items-center gap-2 font-medium">
+                                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
+                                {assetTypeLabels[type as AssetType] ?? type}
+                              </div>
+                              <span className="font-bold tabular-nums">฿{value.toLocaleString(undefined, {maximumFractionDigits: 0})}</span>
+                            </div>
+                            <div className="flex justify-between items-center text-[11px]">
+                              <div className="h-1.5 flex-1 mr-2 overflow-hidden rounded-full bg-secondary">
+                                <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color }} />
+                              </div>
+                              <span className="text-muted-foreground tabular-nums w-9 text-right">{pct.toFixed(1)}%</span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  <PortfolioRebalancingAlert currentAllocation={currentAllocationRecord} />
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
-      {/* ─── DCA Planner Section ─────────────────────────────── */}
-      <Card className="glass-card shadow-lg shadow-violet-500/5 border-violet-500/20 bg-gradient-to-br from-violet-500/5 to-indigo-500/5">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Calculator className="h-5 w-5 text-violet-500" />
-            DCA Planner — จำลองผลตอบแทนการลงทุนแบบสม่ำเสมอ
-          </CardTitle>
-          <CardDescription>
-            ถ้าลงทุนซื้อสินทรัพย์สม่ำเสมอทุกเดือน จะมีมูลค่าพอร์ตเท่าไรใน N ปี?
-            คำนวณด้วยสมการดอกเบี้ยทบต้น: <span className="font-mono text-xs">FV = PMT × ((1+r)ⁿ − 1) / r</span>
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
+      {/* ─── Collapsible DCA Planner Section ─────────────────────────────── */}
+      <Card className="glass-card shadow-sm border-violet-500/20 bg-gradient-to-br from-violet-500/5 to-indigo-500/5 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowDca((v) => !v)}
+          className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-bold text-foreground transition hover:bg-muted/30"
+        >
+          <span className="flex items-center gap-2">
+            <Calculator className="h-4 w-4 text-violet-500" />
+            จำลองลงทุนสม่ำเสมอ (DCA Planner)
+          </span>
+          <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", showDca && "rotate-180")} />
+        </button>
+        {showDca && (
+        <CardContent className="space-y-5 border-t border-border/50 pt-4">
           {/* Controls */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-2">
@@ -563,7 +608,7 @@ export default function InvestmentsPage() {
               <Label className="text-sm font-medium">📈 ผลตอบแทนต่อปี (%)</Label>
               <Input
                 id="dca-return"
-                type="number" min={0} max={50} step={0.5}
+                type="number" min={0} max={50} step={0.001}
                 value={dcaReturn}
                 onChange={e => setDcaReturn(Number(e.target.value))}
                 className="text-lg font-bold h-12"
@@ -629,62 +674,121 @@ export default function InvestmentsPage() {
             </ResponsiveContainer>
           </div>
         </CardContent>
+        )}
       </Card>
 
       {/* Action Dialog (BUY/SELL/UPDATE) */}
       <Dialog open={!!activeAsset && !!actionType} onOpenChange={(val) => { if (!val) { setActiveAsset(null); setActionType(null); } }}>
-        <DialogContent className="sm:max-w-[425px] glass-card border-white/10">
+        <DialogContent className="sm:max-w-[425px] glass-card border-border/60">
           <DialogHeader>
             <DialogTitle className={`flex items-center gap-2 
               ${actionType === 'BUY' ? 'text-emerald-500' : actionType === 'SELL' ? 'text-rose-500' : 'text-blue-500'}`}>
               {actionType === 'BUY' ? <ArrowUpRight className="h-5 w-5" /> : actionType === 'SELL' ? <ArrowDownRight className="h-5 w-5" /> : <RefreshCw className="h-5 w-5" />}
-              {actionType === 'BUY' ? 'ซื้อเพิ่ม (Buy Asset)' : actionType === 'SELL' ? 'ขายออก (Sell Asset)' : 'อัปเดตราคาตลาด (Update Price)'}
+              {actionType === 'BUY' ? 'ซื้อเพิ่ม' : actionType === 'SELL' ? 'ขายออก' : 'อัปเดตราคา/มูลค่าปัจจุบัน'}
             </DialogTitle>
             <DialogDescription>
-              {activeAsset?.name} ({activeAsset?.ticker || activeAsset?.assetType})
+              {activeAsset?.name}{activeAsset?.ticker ? ` (${activeAsset.ticker})` : ''}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleActionSubmit} className="space-y-4 pt-4">
+          <form key={`${activeAsset?.id ?? ''}-${actionType ?? ''}`} onSubmit={handleActionSubmit} className="space-y-4 pt-2">
             {actionType === 'UPDATE_PRICE' ? (
-              <div className="space-y-2">
-                <Label>ราคาตลาดปัจจุบัน / Current Market Price (฿)</Label>
-                <Input name="price" type="number" step="any" required defaultValue={activeAsset?.currentPrice || ""} min="0" />
-                <p className="text-xs text-muted-foreground">ระบบจะไม่อัปเดตต้นทุนรวม แต่จะเปลี่ยนแค่มูลค่าตลาดของพอร์ต</p>
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-border/50 bg-muted/60 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setPriceMode('UNIT')}
+                    className={cn(
+                      "rounded-lg py-1.5 text-xs font-semibold transition",
+                      priceMode === 'UNIT' ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+                    )}
+                  >
+                    ราคาต่อหน่วย
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPriceMode('TOTAL')}
+                    className={cn(
+                      "rounded-lg py-1.5 text-xs font-semibold transition",
+                      priceMode === 'TOTAL' ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+                    )}
+                  >
+                    มูลค่ารวมปัจจุบัน
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>
+                    {priceMode === 'TOTAL' ? 'มูลค่ารวมปัจจุบันทั้งก้อน (฿)' : 'ราคาตลาดต่อหน่วย (฿)'}
+                  </Label>
+                  <Input
+                    name="price"
+                    type="number"
+                    step="any"
+                    required
+                    defaultValue={
+                      priceMode === 'TOTAL'
+                        ? activeAsset
+                          ? Math.round((activeAsset.currentPrice || (activeAsset.quantity > 0 ? activeAsset.costBasis / activeAsset.quantity : 0)) * activeAsset.quantity * 100) / 100
+                          : ''
+                        : activeAsset?.currentPrice || ''
+                    }
+                    min="0"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {priceMode === 'TOTAL'
+                      ? 'เหมาะสำหรับ กบข. / PVD / กองทุนรวมที่รู้ยอดรวมปัจจุบัน ระบบจะไม่เปลี่ยนต้นทุนรวม'
+                      : 'ระบบจะไม่อัปเดตต้นทุนรวม แต่จะเปลี่ยนแค่มูลค่าตลาดของพอร์ต'}
+                  </p>
+                </div>
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>จำนวนหน่วย / Quantity</Label>
-                    <Input name="quantity" type="number" step="any" required min="0" max={actionType === 'SELL' ? activeAsset?.quantity : undefined} placeholder="0.00" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>จำนวนหน่วย</Label>
+                    <Input name="quantity" type="number" step="any" required min="0.000001" max={actionType === 'SELL' ? activeAsset?.quantity : undefined} placeholder="0.00" />
                     {actionType === 'SELL' && <p className="text-xs text-rose-500">สูงสุด: {activeAsset?.quantity}</p>}
                   </div>
-                  <div className="space-y-2">
-                    <Label>ราคาต่อหน่วย / Price (฿)</Label>
+                  <div className="space-y-1.5">
+                    <Label>ราคาต่อหน่วย (฿)</Label>
                     <Input name="price" type="number" step="any" required min="0" placeholder="0.00" />
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label>ค่าธรรมเนียม / Fee (฿) (Optional)</Label>
-                  <Input name="fee" type="number" step="any" min="0" defaultValue={0} />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>ค่าธรรมเนียม (฿)</Label>
+                    <Input name="fee" type="number" step="any" min="0" defaultValue={0} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>วันที่</Label>
+                    <Input name="date" type="date" required defaultValue={new Date().toISOString().split('T')[0]} />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label>วันที่ / Date</Label>
-                  <Input name="date" type="date" required defaultValue={new Date().toISOString().split('T')[0]} />
+                <div className="space-y-1.5">
+                  <Label>หมายเหตุ (ไม่บังคับ)</Label>
+                  <Input name="note" placeholder="ซื้อถัว, ล้างพอร์ต, ขายทำกำไร..." />
                 </div>
-                <div className="space-y-2">
-                  <Label>บันทึก / Note (Optional)</Label>
-                  <Input name="note" placeholder="ซื้อถัว, ล้างพอร์ต, ตัดขาดทุน..." />
-                </div>
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border/50 bg-muted/40 p-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={logTransaction}
+                    onChange={(e) => setLogTransaction(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  <span>
+                    {actionType === 'BUY'
+                      ? 'บันทึกลงรายการรายจ่ายเดือนนี้ให้อัตโนมัติด้วย'
+                      : 'บันทึกลงรายการรายรับเดือนนี้ให้อัตโนมัติด้วย'}
+                  </span>
+                </label>
               </>
             )}
 
-            <Button type="submit" disabled={formLoading} className={`w-full text-white h-12 rounded-xl shadow-lg mt-4 
-              ${actionType === 'BUY' ? 'bg-gradient-to-r from-emerald-400 to-emerald-600' : 
-                actionType === 'SELL' ? 'bg-gradient-to-r from-rose-400 to-rose-600' : 
-                'bg-gradient-to-r from-blue-500 to-indigo-600'}`}>
+            <Button type="submit" disabled={formLoading} className={`w-full text-white h-11 rounded-xl shadow-md 
+              ${actionType === 'BUY' ? 'bg-emerald-600 hover:bg-emerald-700' : 
+                actionType === 'SELL' ? 'bg-rose-600 hover:bg-rose-700' : 
+                'bg-blue-600 hover:bg-blue-700'}`}>
               {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {actionType === 'UPDATE_PRICE' ? 'อัปเดตราคา' : 'ยืนยันการบันทึกเทรด'}
+              {actionType === 'UPDATE_PRICE' ? 'บันทึกราคา' : actionType === 'BUY' ? 'ยืนยันการซื้อ' : 'ยืนยันการขาย'}
             </Button>
           </form>
         </DialogContent>
@@ -721,7 +825,7 @@ export default function InvestmentsPage() {
                        <p className="font-bold text-sm">฿{((tx.quantity * tx.price) + (tx.type === 'BUY' ? tx.fee : -tx.fee)).toLocaleString(undefined, {maximumFractionDigits: 2})}</p>
                        <p className="text-xs text-muted-foreground">Total {tx.type === 'BUY' ? 'Paid' : 'Received'}</p>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity ml-2" onClick={() => handleDeleteTx(tx.id)}>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-red-500 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-2" onClick={() => handleDeleteTx(tx.id)}>
                       <Trash2 className="h-3 w-3" />
                     </Button>
                   </div>

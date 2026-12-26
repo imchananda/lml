@@ -323,7 +323,7 @@ export function HealthDailyTab({ onChanged }: { onChanged?: () => void }) {
                 <div className="grid grid-cols-2 gap-2">
                   <Input
                     type="number"
-                    step="0.25"
+                    step="0.001"
                     min="0.25"
                     max="18"
                     placeholder="จำนวนชั่วโมง (เช่น 6.5)"

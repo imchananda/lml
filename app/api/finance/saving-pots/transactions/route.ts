@@ -9,6 +9,7 @@ const potTransactionSchema = z.object({
   type: z.enum(['DEPOSIT', 'WITHDRAW']),
   date: z.string(),
   note: z.string().optional().nullable(),
+  logTransaction: z.boolean().optional().default(true),
 })
 
 export async function POST(req: Request) {
@@ -46,6 +47,23 @@ export async function POST(req: Request) {
         data: { savedAmount: newBalance }
       })
 
+      // 3. Mirror deposit into /finance/transactions (matching Debt 2-way link)
+      if (data.type === 'DEPOSIT' && data.logTransaction) {
+        await tx.transaction.create({
+          data: {
+            userId,
+            amount: data.amount,
+            type: 'EXPENSE',
+            description: `ออมเงิน: ${pot.name}`,
+            note: data.note?.trim() || `ฝากเข้ากระปุก ${pot.name}`,
+            date: new Date(data.date),
+            isSettled: true,
+            linkedPotId: pot.id,
+            linkedSavingTxId: transaction.id,
+          },
+        })
+      }
+
       return { transaction, updatedPot }
     })
 
@@ -76,6 +94,11 @@ export async function DELETE(req: Request) {
       if (!transaction || transaction.pot.userId !== userId) {
         throw new Error('Transaction not found or unauthorized')
       }
+
+      // Remove mirrored transaction in /finance/transactions if any
+      await tx.transaction.deleteMany({
+        where: { userId, linkedSavingTxId: transaction.id },
+      })
 
       // Revert the balance
       const balanceChange = transaction.type === 'DEPOSIT' 

@@ -31,6 +31,7 @@ export function SavingPotForm({ onSuccess }: { onSuccess?: () => void }) {
         body: JSON.stringify({
           name: fd.get("name"),
           targetAmount: Number(fd.get("targetAmount")),
+          savedAmount: fd.get("savedAmount") ? Number(fd.get("savedAmount")) : 0,
           term,
           targetDate: fd.get("targetDate") || undefined,
           autoSaveAmount: fd.get("autoSave") ? Number(fd.get("autoSave")) : undefined,
@@ -58,21 +59,26 @@ export function SavingPotForm({ onSuccess }: { onSuccess?: () => void }) {
         <div className="space-y-2">
           <Label>ยอดเป้าหมาย (฿)</Label>
           <p className="text-xs text-muted-foreground">จำนวนเงินที่ต้องการเก็บ</p>
-          <Input name="targetAmount" type="number" required placeholder="50000" />
+          <Input name="targetAmount" type="number" step="0.001" required placeholder="50000" />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="pot-term" className="text-xs font-semibold">ระยะเวลาเก็บ</Label>
-          <select
-            id="pot-term"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-          >
-            {terms.map((t) => (
-              <option key={t.value} value={t.value}>{t.label}</option>
-            ))}
-          </select>
+        <div className="space-y-2">
+          <Label>ยอดเงินปัจจุบัน (฿)</Label>
+          <p className="text-xs text-muted-foreground">ยอดเดิมที่มีอยู่แล้ว</p>
+          <Input name="savedAmount" type="number" step="0.001" min="0" defaultValue={0} placeholder="0" />
         </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="pot-term" className="text-xs font-semibold">ระยะเวลาเก็บ</Label>
+        <select
+          id="pot-term"
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+        >
+          {terms.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
@@ -81,7 +87,7 @@ export function SavingPotForm({ onSuccess }: { onSuccess?: () => void }) {
         </div>
         <div className="space-y-2">
           <Label>Auto-Save (฿/month)</Label>
-          <Input name="autoSave" type="number" placeholder="2000" />
+          <Input name="autoSave" type="number" step="0.001" placeholder="2000" />
         </div>
       </div>
       <Button type="submit" disabled={loading} className="w-full mt-4 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white h-12 rounded-xl shadow-lg">

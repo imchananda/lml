@@ -39,8 +39,10 @@ function parsePrincipalFromNote(note: string | null | undefined, fallbackAmount:
 
 const DEBT_KEYWORD_RE =
   /(สินเชื่อ|สิเนเชื่อ|หนี้|ผ่อน|ชำระหนี้|ค่างวด|งวด|กยศ|ดอกเบี้ย|บัตรเครดิต|กู้|loan|debt|credit|installment)/i
+const SAVING_KEYWORD_RE = /(ออม|เงินออม|กระปุก|ฝากเงิน|ฝากเข้า|เงินเก็บ|saving)/i
 
 type SyncDetail = {
+  potName?: string
   debtName?: string
   principalPaid?: number
   interestPaid?: number
@@ -363,6 +365,7 @@ export async function PATCH(req: Request) {
 
         let nextSavingTxId = existingSavingTx ? existing.linkedSavingTxId : null
         let nextDebtPaymentId = existingDebtPayment ? existing.linkedDebtPaymentId : null
+        let nextLinkedPotId = existing.linkedPotId
         let nextLinkedDebtId = existing.linkedDebtId
         let syncAction: 'DEPOSITED' | 'DEPOSIT_REVERSED' | 'DEBT_PAID' | 'DEBT_REVERSED' | null = null
         let syncDetail: SyncDetail | null = null
@@ -370,6 +373,10 @@ export async function PATCH(req: Request) {
 
         if (isSettled && !existing.isSettled) {
           // CHECK ON: apply linked saving deposit or debt payment exactly once
+          const labelText = `${existing.description || ''} ${existing.note || ''} ${existing.category?.name || ''}`
+          const looksLikeDebt = DEBT_KEYWORD_RE.test(labelText)
+          const looksLikeSaving = SAVING_KEYWORD_RE.test(labelText)
+
           if (existing.linkedPotId && !nextSavingTxId) {
             const pot = await tx.savingPot.findUnique({ where: { id: existing.linkedPotId } })
             if (pot && pot.userId === userId) {
@@ -388,16 +395,16 @@ export async function PATCH(req: Request) {
               })
               nextSavingTxId = sTx.id
               syncAction = 'DEPOSITED'
+              syncDetail = { potName: pot.name, nextBalance: round2(pot.savedAmount + existing.amount) }
             }
-          } else if (!nextDebtPaymentId && !existing.linkedPotId) {
-            const labelText = `${existing.description || ''} ${existing.note || ''} ${existing.category?.name || ''}`
-            const looksLikeDebt = DEBT_KEYWORD_RE.test(labelText)
-
+          } else if (!nextDebtPaymentId && !nextSavingTxId && !existing.linkedPotId) {
             if (existing.type !== 'EXPENSE') {
               if (existing.linkedDebtId || looksLikeDebt) {
                 syncReason = 'รายการนี้ถูกตั้งเป็นรายรับ จึงไม่ได้ตัดยอดหนี้อัตโนมัติ'
+              } else if (looksLikeSaving) {
+                syncReason = 'รายการนี้ถูกตั้งเป็นรายรับ จึงไม่ได้ฝากเข้ากระปุกออมอัตโนมัติ'
               }
-            } else {
+            } else if (existing.linkedDebtId || looksLikeDebt) {
               // Resolve explicit linkedDebtId OR smart auto-match by keyword (loan/สินเชื่อ/หนี้/ผ่อน)
               let targetDebt = existing.linkedDebtId
                 ? await tx.debt.findUnique({ where: { id: existing.linkedDebtId } })
@@ -439,6 +446,47 @@ export async function PATCH(req: Request) {
                 syncDetail = res.detail
               } else if (existing.linkedDebtId && !syncReason) {
                 syncReason = 'ไม่พบรายการหนี้ที่ผูกไว้ (อาจถูกลบไปแล้ว)'
+              }
+            } else if (looksLikeSaving) {
+              // Smart auto-match saving pot by keyword (same UX as debt)
+              const activePots = await tx.savingPot.findMany({
+                where: { userId, isActive: true },
+                orderBy: { createdAt: 'desc' },
+              })
+              let targetPot: (typeof activePots)[number] | null = null
+              if (activePots.length === 1) {
+                targetPot = activePots[0]
+              } else if (activePots.length > 1) {
+                const lowerLabel = labelText.toLowerCase()
+                targetPot = activePots.find((p) => lowerLabel.includes(p.name.toLowerCase())) || null
+                if (!targetPot) {
+                  syncReason = 'พบกระปุกออมหลายรายการ กรุณากดปุ่ม “ผูกออม/หนี้” เพื่อเลือกกระปุกที่ต้องการฝาก'
+                }
+              } else {
+                syncReason = 'ยังไม่มีกระปุกเงินออมในหน้า “เงินออม”'
+              }
+
+              if (targetPot) {
+                const sTx = await tx.savingTransaction.create({
+                  data: {
+                    potId: targetPot.id,
+                    amount: existing.amount,
+                    type: 'DEPOSIT',
+                    date: existing.date,
+                    note: `ออมอัตโนมัติจาก: ${existing.description || 'รายรับ-รายจ่าย'}`,
+                  },
+                })
+                await tx.savingPot.update({
+                  where: { id: targetPot.id },
+                  data: { savedAmount: { increment: existing.amount } },
+                })
+                nextLinkedPotId = targetPot.id
+                nextSavingTxId = sTx.id
+                syncAction = 'DEPOSITED'
+                syncDetail = {
+                  potName: targetPot.name,
+                  nextBalance: round2(targetPot.savedAmount + existing.amount),
+                }
               }
             }
           }
@@ -484,6 +532,7 @@ export async function PATCH(req: Request) {
           where: { id },
           data: {
             isSettled,
+            linkedPotId: nextLinkedPotId,
             linkedDebtId: nextLinkedDebtId,
             linkedSavingTxId: nextSavingTxId,
             linkedDebtPaymentId: nextDebtPaymentId,

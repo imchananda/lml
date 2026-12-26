@@ -89,7 +89,7 @@ export function InvestmentForm({ onSuccess }: { onSuccess?: () => void }) {
         </div>
         <div className="space-y-2">
           <Label>ราคาต่อหน่วย (฿)</Label>
-          <Input name="price" type="number" step="0.01" required placeholder="1500" />
+          <Input name="price" type="number" step="0.001" required placeholder="1500" />
         </div>
       </div>
       <p className="text-xs text-muted-foreground">กรอกจำนวนหน่วยที่มี และราคาที่ซื้อมา/ราคาตลาดปัจจุบัน เพื่อคำนวณมูลค่ารวม</p>
