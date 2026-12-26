@@ -78,6 +78,21 @@ type SavingPotLite = {
   targetAmount: number
 }
 
+type InvestmentLite = {
+  id: string
+  name: string
+  ticker: string | null
+  costBasis: number
+  quantity: number
+  currentPrice: number | null
+}
+
+function parseClientNoteTag(note: string | null | undefined, tag: "invId" | "invTx"): string | null {
+  if (!note) return null
+  const m = note.match(new RegExp(`\\[${tag}:([^\\]]+)\\]`))
+  return m ? m[1].trim() : null
+}
+
 function detectLinkKind(tx: Tx): "savings" | "investment" | "debt" | null {
   const text = `${tx.description || ""} ${tx.category?.name || ""}`.toLowerCase()
   if (/(ออม|กระปุก|saving|เงินเก็บ|ฝาก)/.test(text)) return "savings"
@@ -125,11 +140,17 @@ export default function TransactionsPage() {
   const [openAddTemplate, setOpenAddTemplate] = useState(false)
   const [editTemplate, setEditTemplate] = useState<TemplateItem | null>(null)
 
-  // 2-way Atomic Link state (Savings / Debt)
+  // 2-way Atomic Link state (Savings / Debt / Investment)
   const [savingPots, setSavingPots] = useState<SavingPotLite[]>([])
   const [debts, setDebts] = useState<DebtLite[]>([])
+  const [investments, setInvestments] = useState<InvestmentLite[]>([])
   const [linkTx, setLinkTx] = useState<Tx | null>(null)
   const [savingLink, setSavingLink] = useState(false)
+  const [invConfirmTx, setInvConfirmTx] = useState<Tx | null>(null)
+  const [invBuyPrice, setInvBuyPrice] = useState("")
+  const [invBuyQty, setInvBuyQty] = useState("")
+  const [invBuyFee, setInvBuyFee] = useState("0")
+  const [invBuySaving, setInvBuySaving] = useState(false)
 
   const fetchTxs = useCallback(async () => {
     setLoading(true)
@@ -149,12 +170,14 @@ export default function TransactionsPage() {
 
   const fetchLinkTargets = useCallback(async () => {
     try {
-      const [potRes, debtRes] = await Promise.all([
+      const [potRes, debtRes, invRes] = await Promise.all([
         fetch("/api/finance/saving-pots", { cache: "no-store" }),
         fetch("/api/finance/debt", { cache: "no-store" }),
+        fetch("/api/finance/investments", { cache: "no-store" }),
       ])
       if (potRes.ok) setSavingPots(await potRes.json())
       if (debtRes.ok) setDebts(await debtRes.json())
+      if (invRes.ok) setInvestments(await invRes.json())
     } catch {}
   }, [])
 
@@ -220,7 +243,11 @@ export default function TransactionsPage() {
     }
   }
 
-  const saveLink = async (payload: { linkedPotId: string | null; linkedDebtId: string | null }) => {
+  const saveLink = async (payload: {
+    linkedPotId: string | null
+    linkedDebtId: string | null
+    linkedInvestmentId?: string | null
+  }) => {
     if (!linkTx) return
     setSavingLink(true)
     try {
@@ -251,12 +278,19 @@ export default function TransactionsPage() {
             : `ผูกและฝากเข้ากระปุกออม ฿${linkTx.amount.toLocaleString()} แล้ว`
         )
         fetchLinkTargets()
+      } else if (syncAction === "INV_BOUGHT") {
+        toast.success(
+          `ผูกและบันทึกซื้อเข้า “${syncDetail?.investmentName || "พอร์ตลงทุน"}” ฿${linkTx.amount.toLocaleString()} แล้ว`
+        )
+        fetchLinkTargets()
       } else if (syncReason) {
         toast.warning(syncReason)
       } else if (payload.linkedPotId) {
         toast.success("ผูกกับกระปุกออมแล้ว — เมื่อติ๊กจ่ายแล้วจะฝากเงินให้อัตโนมัติครั้งเดียว")
       } else if (payload.linkedDebtId) {
         toast.success("ผูกกับหนี้สินแล้ว — เมื่อติ๊กจ่ายแล้วจะตัดยอดหนี้ให้อัตโนมัติครั้งเดียว")
+      } else if (payload.linkedInvestmentId) {
+        toast.success("ผูกกับสินทรัพย์ลงทุนแล้ว — เมื่อติ๊กจ่ายแล้วจะบันทึกซื้อเข้าพอร์ตให้อัตโนมัติ")
       } else {
         toast.success("ยกเลิกการผูกข้อมูลแล้ว")
       }
@@ -297,8 +331,11 @@ export default function TransactionsPage() {
     }))
   }
 
-  const toggleSettled = async (tx: Tx) => {
-    const nextVal = !tx.isSettled
+  const executeToggleSettled = async (
+    tx: Tx,
+    nextVal: boolean,
+    invBuy?: { price: number; quantity: number; fee: number }
+  ) => {
     // Optimistic update
     setTxs((prev) => prev.map((t) => (t.id === tx.id ? { ...t, isSettled: nextVal } : t)))
 
@@ -306,7 +343,7 @@ export default function TransactionsPage() {
       const res = await fetch("/api/finance/transactions", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: tx.id, isSettled: nextVal }),
+        body: JSON.stringify({ id: tx.id, isSettled: nextVal, ...(invBuy ? { invBuy } : {}) }),
       })
       if (!res.ok) throw new Error()
       const updated = await res.json()
@@ -333,6 +370,14 @@ export default function TransactionsPage() {
       } else if (syncAction === "DEBT_REVERSED") {
         toast.info(`ยกเลิกแล้ว + คืนยอดหนี้เรียบร้อย`)
         fetchLinkTargets()
+      } else if (syncAction === "INV_BOUGHT") {
+        toast.success(
+          `บันทึกซื้อเข้า “${syncDetail?.investmentName || "พอร์ตลงทุน"}” ฿${tx.amount.toLocaleString()} อัตโนมัติ`
+        )
+        fetchLinkTargets()
+      } else if (syncAction === "INV_REVERSED") {
+        toast.info(`ยกเลิกแล้ว + คืนหน่วย/ต้นทุน “${syncDetail?.investmentName || "พอร์ตลงทุน"}”`)
+        fetchLinkTargets()
       } else if (syncReason) {
         toast.warning(`ติ๊กสถานะแล้ว แต่ยังไม่ได้ตัดยอดหนี้: ${syncReason}`)
       } else {
@@ -349,6 +394,44 @@ export default function TransactionsPage() {
       setTxs((prev) => prev.map((t) => (t.id === tx.id ? { ...t, isSettled: !nextVal } : t)))
       toast.error("อัปเดตสถานะไม่สำเร็จ (กรุณาตรวจสอบการอัปเดตฐานข้อมูล)")
     }
+  }
+
+  const toggleSettled = async (tx: Tx) => {
+    const nextVal = !tx.isSettled
+    const invIdTag = parseClientNoteTag(tx.note, "invId")
+    const invTxTag = parseClientNoteTag(tx.note, "invTx")
+
+    // If checking ON a linked investment expense, ask for actual fill price / qty / fee
+    if (nextVal && tx.type === "EXPENSE" && invIdTag && !invTxTag) {
+      const inv = investments.find((i) => i.id === invIdTag)
+      const avgCost = inv && inv.quantity > 0 ? inv.costBasis / inv.quantity : 0
+      const defPrice = inv?.currentPrice && inv.currentPrice > 0 ? inv.currentPrice : avgCost > 0 ? avgCost : tx.amount
+      const defQty = defPrice > 0 ? Math.round((tx.amount / defPrice) * 1_000_000) / 1_000_000 : 1
+      setInvConfirmTx(tx)
+      setInvBuyPrice(String(Math.round(defPrice * 1000) / 1000))
+      setInvBuyQty(String(defQty))
+      setInvBuyFee("0")
+      return
+    }
+
+    await executeToggleSettled(tx, nextVal)
+  }
+
+  const submitInvBuyConfirm = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!invConfirmTx) return
+    const price = Number(invBuyPrice)
+    const quantity = Number(invBuyQty)
+    const fee = Math.max(0, Number(invBuyFee) || 0)
+    if (!Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity <= 0) {
+      toast.error("กรุณากรอกราคาต่อหน่วยและจำนวนหน่วยที่ถูกต้อง")
+      return
+    }
+    setInvBuySaving(true)
+    const target = invConfirmTx
+    setInvConfirmTx(null)
+    await executeToggleSettled(target, true, { price, quantity, fee })
+    setInvBuySaving(false)
   }
 
   const handleAddSubItem = async (e: React.FormEvent, txId: string) => {
@@ -640,13 +723,13 @@ export default function TransactionsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Atomic Link Dialog (Savings Pot or Debt) */}
+      {/* Atomic Link Dialog (Savings Pot / Debt / Investment) */}
       <Dialog open={!!linkTx} onOpenChange={(val) => !val && setLinkTx(null)}>
         <DialogContent className="sm:max-w-[440px] glass-card border-border/60">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Link2 className="h-5 w-5 text-emerald-500" />
-              ผูกกับเงินออม / หนี้สิน (กันนับซ้ำ 100%)
+              ผูกกับเงินออม / หนี้สิน / การลงทุน
             </DialogTitle>
             <DialogDescription>
               {linkTx
@@ -744,18 +827,167 @@ export default function TransactionsPage() {
               )}
             </div>
 
-            {(linkTx?.linkedPotId || linkTx?.linkedDebtId) && (
+            {/* Investments */}
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                <TrendingUp className="h-3.5 w-3.5 text-sky-500" />
+                สินทรัพย์ลงทุน
+              </p>
+              {investments.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  ยังไม่มีสินทรัพย์ลงทุน ·{" "}
+                  <Link href="/finance/investments" className="font-semibold text-sky-600 hover:underline">
+                    ไปเพิ่มสินทรัพย์
+                  </Link>
+                </p>
+              ) : (
+                investments.map((inv) => {
+                  const isLinked = parseClientNoteTag(linkTx?.note, "invId") === inv.id
+                  const marketVal =
+                    (inv.currentPrice || (inv.quantity > 0 ? inv.costBasis / inv.quantity : 0)) *
+                    inv.quantity
+                  return (
+                    <button
+                      key={inv.id}
+                      type="button"
+                      disabled={savingLink}
+                      onClick={() =>
+                        saveLink({
+                          linkedPotId: null,
+                          linkedDebtId: null,
+                          linkedInvestmentId: inv.id,
+                        })
+                      }
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl border p-2.5 text-left text-xs transition",
+                        isLinked
+                          ? "border-sky-500 bg-sky-500/10"
+                          : "border-border/60 bg-background/80 hover:border-sky-500/40"
+                      )}
+                    >
+                      <div>
+                        <p className="font-semibold text-foreground">
+                          {inv.name}
+                          {inv.ticker ? ` (${inv.ticker})` : ""}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground tabular-nums">
+                          มูลค่า ฿{Math.round(marketVal).toLocaleString()} · ทุน ฿{inv.costBasis.toLocaleString()}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                        {isLinked ? "ผูกอยู่" : "เลือก"}
+                      </span>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+
+            {(linkTx?.linkedPotId ||
+              linkTx?.linkedDebtId ||
+              parseClientNoteTag(linkTx?.note, "invId")) && (
               <Button
                 variant="outline"
                 size="sm"
                 disabled={savingLink}
-                onClick={() => saveLink({ linkedPotId: null, linkedDebtId: null })}
+                onClick={() =>
+                  saveLink({ linkedPotId: null, linkedDebtId: null, linkedInvestmentId: null })
+                }
                 className="w-full text-muted-foreground hover:text-rose-500"
               >
                 ยกเลิกการผูกข้อมูล
               </Button>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Actual Investment Fill Price Dialog */}
+      <Dialog open={!!invConfirmTx} onOpenChange={(val) => !val && setInvConfirmTx(null)}>
+        <DialogContent className="sm:max-w-[400px] glass-card border-border/60">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-sky-600 dark:text-sky-400">
+              <TrendingUp className="h-5 w-5" />
+              ยืนยันราคาซื้อจริง
+            </DialogTitle>
+            <DialogDescription>
+              {invConfirmTx
+                ? `${invConfirmTx.description || "ลงทุน"} (ยอดที่จ่าย ฿${invConfirmTx.amount.toLocaleString()}) — กรอกราคา/หน่วยจริงตามสลิปเพื่อให้ต้นทุนเฉลี่ยแม่นยำ`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitInvBuyConfirm} className="space-y-3 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium">ราคาต่อหน่วย (฿)</label>
+                <Input
+                  type="number"
+                  step="any"
+                  min="0"
+                  required
+                  value={invBuyPrice}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setInvBuyPrice(v)
+                    const p = Number(v)
+                    const f = Math.max(0, Number(invBuyFee) || 0)
+                    if (invConfirmTx && p > 0) {
+                      const net = Math.max(0, invConfirmTx.amount - f)
+                      setInvBuyQty(String(Math.round((net / p) * 1_000_000) / 1_000_000))
+                    }
+                  }}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium">จำนวนหน่วย</label>
+                <Input
+                  type="number"
+                  step="any"
+                  min="0.000001"
+                  required
+                  value={invBuyQty}
+                  onChange={(e) => setInvBuyQty(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">ค่าธรรมเนียม (฿)</label>
+              <Input
+                type="number"
+                step="any"
+                min="0"
+                value={invBuyFee}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setInvBuyFee(v)
+                  const p = Number(invBuyPrice)
+                  const f = Math.max(0, Number(v) || 0)
+                  if (invConfirmTx && p > 0) {
+                    const net = Math.max(0, invConfirmTx.amount - f)
+                    setInvBuyQty(String(Math.round((net / p) * 1_000_000) / 1_000_000))
+                  }
+                }}
+              />
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setInvConfirmTx(null)}
+              >
+                ยกเลิก
+              </Button>
+              <Button
+                type="submit"
+                disabled={invBuySaving}
+                className="flex-1 bg-sky-600 text-white hover:bg-sky-700"
+              >
+                {invBuySaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                ยืนยันบันทึกซื้อ
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -1058,15 +1290,40 @@ export default function TransactionsPage() {
                               </button>
                             )
                           }
+                          const invIdTag = parseClientNoteTag(tx.note, "invId")
+                          const invTxTag = parseClientNoteTag(tx.note, "invTx")
+                          if (invIdTag || invTxTag) {
+                            const invName =
+                              investments.find((i) => i.id === invIdTag)?.name || "พอร์ตลงทุน"
+                            const synced = Boolean(invTxTag)
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openLinkDialog(tx)}
+                                className={cn(
+                                  "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold transition",
+                                  synced
+                                    ? "bg-sky-600/15 text-sky-700 dark:text-sky-300"
+                                    : "bg-sky-500/10 text-sky-700 ring-1 ring-sky-500/30 dark:text-sky-300"
+                                )}
+                              >
+                                <TrendingUp className="h-3 w-3 shrink-0" />
+                                <span className="truncate">
+                                  {synced ? `ซื้อเข้า ${invName}` : `ผูก ${invName}`}
+                                </span>
+                              </button>
+                            )
+                          }
                           const kind = detectLinkKind(tx)
                           if (kind === "investment") {
                             return (
-                              <Link
-                                href="/finance/investments"
+                              <button
+                                type="button"
+                                onClick={() => openLinkDialog(tx)}
                                 className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300"
                               >
-                                <TrendingUp className="h-3 w-3 shrink-0" /> พอร์ตลงทุน
-                              </Link>
+                                <TrendingUp className="h-3 w-3 shrink-0" /> ผูกพอร์ตลงทุน
+                              </button>
                             )
                           }
                           return (
@@ -1075,7 +1332,7 @@ export default function TransactionsPage() {
                               onClick={() => openLinkDialog(tx)}
                               className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300"
                             >
-                              <Link2 className="h-3 w-3 shrink-0" /> ผูกออม/หนี้
+                              <Link2 className="h-3 w-3 shrink-0" /> ผูกออม/หนี้/ลงทุน
                             </button>
                           )
                         })()}

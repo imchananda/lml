@@ -18,12 +18,38 @@ const transactionSchema = z.object({
 
 const toggleSettledSchema = z.object({
   isSettled: z.boolean(),
+  invBuy: z
+    .object({
+      price: z.number().min(0),
+      quantity: z.number().positive(),
+      fee: z.number().min(0).optional().default(0),
+    })
+    .optional(),
 })
 
 const updateLinkSchema = z.object({
   linkedPotId: z.string().nullable().optional(),
   linkedDebtId: z.string().nullable().optional(),
+  linkedInvestmentId: z.string().nullable().optional(),
 })
+
+function parseNoteTag(note: string | null | undefined, tag: 'invId' | 'invTx'): string | null {
+  if (!note) return null
+  const re = new RegExp(`\\[${tag}:([^\\]]+)\\]`)
+  const m = note.match(re)
+  return m ? m[1].trim() : null
+}
+
+function setNoteTag(
+  note: string | null | undefined,
+  tag: 'invId' | 'invTx',
+  value: string | null
+): string | null {
+  const re = new RegExp(`\\s*\\[${tag}:[^\\]]+\\]`, 'g')
+  const cleaned = (note || '').replace(re, '').trim()
+  if (!value) return cleaned || null
+  return cleaned ? `${cleaned} [${tag}:${value}]` : `[${tag}:${value}]`
+}
 
 function round2(n: number) {
   return Math.round(n * 100) / 100
@@ -44,9 +70,104 @@ const SAVING_KEYWORD_RE = /(ออม|เงินออม|กระปุก|�
 type SyncDetail = {
   potName?: string
   debtName?: string
+  investmentName?: string
   principalPaid?: number
   interestPaid?: number
   nextBalance?: number
+}
+
+async function createInvBuyInTx(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  params: {
+    investment: {
+      id: string
+      name: string
+      quantity: number
+      costBasis: number
+      currentPrice: number | null
+    }
+    amount: number
+    date: Date
+    description: string | null
+    override?: { price: number; quantity: number; fee?: number }
+  }
+) {
+  const { investment, amount, date, description, override } = params
+  const avgCost = investment.quantity > 0 ? investment.costBasis / investment.quantity : 0
+  const fallbackPrice =
+    investment.currentPrice && investment.currentPrice > 0
+      ? investment.currentPrice
+      : avgCost > 0
+      ? avgCost
+      : amount
+
+  const unitPrice = override ? override.price : fallbackPrice
+  const fee = override ? override.fee ?? 0 : 0
+  const qty = override
+    ? override.quantity
+    : unitPrice > 0
+    ? Math.round((amount / unitPrice) * 1_000_000) / 1_000_000
+    : 1
+  const addedCost = override ? round2(qty * unitPrice + fee) : amount
+
+  const invTx = await tx.investmentTransaction.create({
+    data: {
+      investmentId: investment.id,
+      type: 'BUY',
+      quantity: qty,
+      price: unitPrice,
+      fee,
+      date,
+      note: `ลงทุนอัตโนมัติจาก: ${description || 'รายรับ-รายจ่าย'}`,
+    },
+  })
+
+  await tx.investment.update({
+    where: { id: investment.id },
+    data: {
+      quantity: investment.quantity + qty,
+      costBasis: round2(investment.costBasis + addedCost),
+      ...(override && override.price > 0 ? { currentPrice: override.price } : {}),
+    },
+  })
+
+  return {
+    invTx,
+    detail: {
+      investmentName: investment.name,
+      nextBalance: round2(investment.costBasis + addedCost),
+    } satisfies SyncDetail,
+  }
+}
+
+async function reverseInvTxInTx(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  userId: string,
+  invTxId: string
+) {
+  const invTx = await tx.investmentTransaction.findUnique({
+    where: { id: invTxId },
+    include: { investment: true },
+  })
+  if (!invTx || invTx.investment.userId !== userId) return null
+
+  const inv = invTx.investment
+  let newQuantity = inv.quantity
+  let newCostBasis = inv.costBasis
+  if (invTx.type === 'BUY') {
+    newQuantity = Math.max(0, inv.quantity - invTx.quantity)
+    newCostBasis = round2(Math.max(0, inv.costBasis - invTx.quantity * invTx.price - invTx.fee))
+  } else {
+    newQuantity += invTx.quantity
+    newCostBasis = round2(inv.costBasis + invTx.quantity * invTx.price)
+  }
+
+  await tx.investment.update({
+    where: { id: inv.id },
+    data: { quantity: newQuantity, costBasis: newCostBasis },
+  })
+  await tx.investmentTransaction.delete({ where: { id: invTx.id } })
+  return inv.name
 }
 
 async function createDebtPaymentInTx(
@@ -212,6 +333,12 @@ export async function DELETE(req: Request) {
         }
       }
 
+      // Reverse linked InvestmentTransaction if any
+      const invTxId = parseNoteTag(existing.note, 'invTx')
+      if (invTxId) {
+        await reverseInvTxInTx(tx, userId, invTxId)
+      }
+
       await tx.transaction.delete({ where: { id } })
     })
 
@@ -241,21 +368,27 @@ export async function PATCH(req: Request) {
 
     // Path A: Atomic link / unlink update
     if (
-      ('linkedPotId' in updateData || 'linkedDebtId' in updateData) &&
+      ('linkedPotId' in updateData ||
+        'linkedDebtId' in updateData ||
+        'linkedInvestmentId' in updateData) &&
       !('amount' in updateData) &&
       !('isSettled' in updateData)
     ) {
       // Check if existing linked records actually exist (ignore stale/orphaned IDs)
-      const [existingSavingTx, existingDebtPayment] = await Promise.all([
+      const existingInvTxTag = parseNoteTag(existing.note, 'invTx')
+      const [existingSavingTx, existingDebtPayment, existingInvTx] = await Promise.all([
         existing.linkedSavingTxId
           ? prisma.savingTransaction.findUnique({ where: { id: existing.linkedSavingTxId } })
           : null,
         existing.linkedDebtPaymentId
           ? prisma.debtPayment.findUnique({ where: { id: existing.linkedDebtPaymentId } })
           : null,
+        existingInvTxTag
+          ? prisma.investmentTransaction.findUnique({ where: { id: existingInvTxTag } })
+          : null,
       ])
 
-      if (existing.isSettled && (existingSavingTx || existingDebtPayment)) {
+      if (existing.isSettled && (existingSavingTx || existingDebtPayment || existingInvTx)) {
         return NextResponse.json(
           { error: 'กรุณายกเลิกติ๊ก “รับ/จ่ายแล้ว” ก่อนเปลี่ยนการผูกข้อมูล' },
           { status: 409 }
@@ -264,8 +397,10 @@ export async function PATCH(req: Request) {
       const parsedLink = updateLinkSchema.parse(updateData)
       const linkedPotId = parsedLink.linkedPotId || null
       const linkedDebtId = linkedPotId ? null : parsedLink.linkedDebtId || null
+      const linkedInvestmentId =
+        linkedPotId || linkedDebtId ? null : parsedLink.linkedInvestmentId || null
 
-      // Validate ownership of target pot or debt
+      // Validate ownership of target pot, debt, or investment
       let targetPot: { id: string; userId: string } | null = null
       let targetDebt: {
         id: string
@@ -273,6 +408,14 @@ export async function PATCH(req: Request) {
         name: string
         currentBalance: number
         interestRate: number
+      } | null = null
+      let targetInvestment: {
+        id: string
+        userId: string
+        name: string
+        quantity: number
+        costBasis: number
+        currentPrice: number | null
       } | null = null
 
       if (linkedPotId) {
@@ -289,11 +432,22 @@ export async function PATCH(req: Request) {
         }
         targetDebt = debt
       }
+      if (linkedInvestmentId) {
+        const inv = await prisma.investment.findUnique({ where: { id: linkedInvestmentId } })
+        if (!inv || inv.userId !== userId) {
+          return NextResponse.json({ error: 'ไม่พบสินทรัพย์ลงทุนนี้' }, { status: 404 })
+        }
+        targetInvestment = inv
+      }
 
       const updated = await prisma.$transaction(async (tx) => {
         let nextSavingTxId = existingSavingTx ? existing.linkedSavingTxId : null
         let nextDebtPaymentId = existingDebtPayment ? existing.linkedDebtPaymentId : null
-        let syncAction: 'DEPOSITED' | 'DEBT_PAID' | null = null
+        let nextNote = setNoteTag(existing.note, 'invId', linkedInvestmentId)
+        if (!existingInvTx) {
+          nextNote = setNoteTag(nextNote, 'invTx', null)
+        }
+        let syncAction: 'DEPOSITED' | 'DEBT_PAID' | 'INV_BOUGHT' | null = null
         let syncDetail: SyncDetail | null = null
         let syncReason: string | null = null
 
@@ -329,6 +483,20 @@ export async function PATCH(req: Request) {
               syncAction = 'DEBT_PAID'
               syncDetail = res.detail
             }
+          } else if (targetInvestment && !existingInvTx) {
+            if (existing.type !== 'EXPENSE') {
+              syncReason = 'รายการนี้ถูกตั้งเป็นรายรับ จึงไม่ได้บันทึกซื้อลงทุนอัตโนมัติ'
+            } else {
+              const res = await createInvBuyInTx(tx, {
+                investment: targetInvestment,
+                amount: existing.amount,
+                date: existing.date,
+                description: existing.description,
+              })
+              nextNote = setNoteTag(nextNote, 'invTx', res.invTx.id)
+              syncAction = 'INV_BOUGHT'
+              syncDetail = res.detail
+            }
           }
         }
 
@@ -339,6 +507,7 @@ export async function PATCH(req: Request) {
             linkedDebtId,
             linkedSavingTxId: nextSavingTxId,
             linkedDebtPaymentId: nextDebtPaymentId,
+            note: nextNote,
           },
           include: {
             category: true,
@@ -350,29 +519,44 @@ export async function PATCH(req: Request) {
       return NextResponse.json(updated)
     }
 
-    // Path B: Atomic toggle settled status with idempotent Savings / Debt sync
-    if (Object.keys(updateData).length === 1 && 'isSettled' in updateData) {
-      const { isSettled } = toggleSettledSchema.parse(updateData)
+    // Path B: Atomic toggle settled status with idempotent Savings / Debt / Investment sync
+    if ('isSettled' in updateData && !('amount' in updateData)) {
+      const { isSettled, invBuy } = toggleSettledSchema.parse(updateData)
 
       const updated = await prisma.$transaction(async (tx) => {
         // Verify existing linked records actually exist (auto-heal stale/orphaned IDs)
-        const existingSavingTx = existing.linkedSavingTxId
-          ? await tx.savingTransaction.findUnique({ where: { id: existing.linkedSavingTxId } })
-          : null
-        const existingDebtPayment = existing.linkedDebtPaymentId
-          ? await tx.debtPayment.findUnique({ where: { id: existing.linkedDebtPaymentId } })
-          : null
+        const existingInvId = parseNoteTag(existing.note, 'invId')
+        const existingInvTxTag = parseNoteTag(existing.note, 'invTx')
+        const [existingSavingTx, existingDebtPayment, existingInvTx] = await Promise.all([
+          existing.linkedSavingTxId
+            ? tx.savingTransaction.findUnique({ where: { id: existing.linkedSavingTxId } })
+            : null,
+          existing.linkedDebtPaymentId
+            ? tx.debtPayment.findUnique({ where: { id: existing.linkedDebtPaymentId } })
+            : null,
+          existingInvTxTag
+            ? tx.investmentTransaction.findUnique({ where: { id: existingInvTxTag } })
+            : null,
+        ])
 
         let nextSavingTxId = existingSavingTx ? existing.linkedSavingTxId : null
         let nextDebtPaymentId = existingDebtPayment ? existing.linkedDebtPaymentId : null
         let nextLinkedPotId = existing.linkedPotId
         let nextLinkedDebtId = existing.linkedDebtId
-        let syncAction: 'DEPOSITED' | 'DEPOSIT_REVERSED' | 'DEBT_PAID' | 'DEBT_REVERSED' | null = null
+        let nextNote = existingInvTx ? existing.note : setNoteTag(existing.note, 'invTx', null)
+        let syncAction:
+          | 'DEPOSITED'
+          | 'DEPOSIT_REVERSED'
+          | 'DEBT_PAID'
+          | 'DEBT_REVERSED'
+          | 'INV_BOUGHT'
+          | 'INV_REVERSED'
+          | null = null
         let syncDetail: SyncDetail | null = null
         let syncReason: string | null = null
 
         if (isSettled && !existing.isSettled) {
-          // CHECK ON: apply linked saving deposit or debt payment exactly once
+          // CHECK ON: apply linked saving deposit, debt payment, or investment buy exactly once
           const labelText = `${existing.description || ''} ${existing.note || ''} ${existing.category?.name || ''}`
           const looksLikeDebt = DEBT_KEYWORD_RE.test(labelText)
           const looksLikeSaving = SAVING_KEYWORD_RE.test(labelText)
@@ -397,7 +581,27 @@ export async function PATCH(req: Request) {
               syncAction = 'DEPOSITED'
               syncDetail = { potName: pot.name, nextBalance: round2(pot.savedAmount + existing.amount) }
             }
-          } else if (!nextDebtPaymentId && !nextSavingTxId && !existing.linkedPotId) {
+          } else if (existingInvId && !existingInvTx && !existing.linkedPotId && !existing.linkedDebtId) {
+            if (existing.type !== 'EXPENSE') {
+              syncReason = 'รายการนี้ถูกตั้งเป็นรายรับ จึงไม่ได้บันทึกซื้อลงทุนอัตโนมัติ'
+            } else {
+              const inv = await tx.investment.findUnique({ where: { id: existingInvId } })
+              if (inv && inv.userId === userId) {
+                const res = await createInvBuyInTx(tx, {
+                  investment: inv,
+                  amount: existing.amount,
+                  date: existing.date,
+                  description: existing.description,
+                  override: invBuy,
+                })
+                nextNote = setNoteTag(nextNote, 'invTx', res.invTx.id)
+                syncAction = 'INV_BOUGHT'
+                syncDetail = res.detail
+              } else {
+                syncReason = 'ไม่พบสินทรัพย์ลงทุนที่ผูกไว้ (อาจถูกลบไปแล้ว)'
+              }
+            }
+          } else if (!nextDebtPaymentId && !nextSavingTxId && !existingInvTx && !existing.linkedPotId) {
             if (existing.type !== 'EXPENSE') {
               if (existing.linkedDebtId || looksLikeDebt) {
                 syncReason = 'รายการนี้ถูกตั้งเป็นรายรับ จึงไม่ได้ตัดยอดหนี้อัตโนมัติ'
@@ -491,7 +695,7 @@ export async function PATCH(req: Request) {
             }
           }
         } else if (!isSettled && existing.isSettled) {
-          // CHECK OFF (Undo): cleanly reverse linked saving deposit or debt payment
+          // CHECK OFF (Undo): cleanly reverse linked saving deposit, debt payment, or investment trade
           if (existingSavingTx) {
             const pot = await tx.savingPot.findUnique({ where: { id: existingSavingTx.potId } })
             if (pot && pot.userId === userId) {
@@ -526,6 +730,13 @@ export async function PATCH(req: Request) {
             nextDebtPaymentId = null
             syncAction = 'DEBT_REVERSED'
           }
+
+          if (existingInvTx) {
+            const invName = await reverseInvTxInTx(tx, userId, existingInvTx.id)
+            nextNote = setNoteTag(nextNote, 'invTx', null)
+            syncAction = 'INV_REVERSED'
+            syncDetail = invName ? { investmentName: invName } : null
+          }
         }
 
         const record = await tx.transaction.update({
@@ -536,6 +747,7 @@ export async function PATCH(req: Request) {
             linkedDebtId: nextLinkedDebtId,
             linkedSavingTxId: nextSavingTxId,
             linkedDebtPaymentId: nextDebtPaymentId,
+            note: nextNote,
           },
           include: {
             category: true,

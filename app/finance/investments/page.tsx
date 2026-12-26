@@ -111,7 +111,8 @@ export default function InvestmentsPage() {
       const res = await fetch('/api/finance/investments/sync', { method: 'POST' })
       const resData = await res.json()
       if (res.ok) {
-        toast.success(`อัปเดตราคาสำเร็จ ${resData.updated} รายการ`, { id: toastId })
+        const fxNote = resData.usdToThb ? ` (อัตรา ฿${resData.usdToThb}/USD)` : ''
+        toast.success(`อัปเดตราคาสำเร็จ ${resData.updated} รายการ${fxNote}`, { id: toastId })
         fetchData()
       } else {
         throw new Error(resData.error || 'Failed')
@@ -411,7 +412,7 @@ export default function InvestmentsPage() {
               </Button>
             </div>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3">
               {assets.map((asset) => {
                 const avgCost = asset.quantity > 0 ? asset.costBasis / asset.quantity : 0
                 const currentPrice = asset.currentPrice || avgCost
@@ -424,78 +425,86 @@ export default function InvestmentsPage() {
                 const colorCode = assetColors[asset.assetType] || '#64748b'
 
                 return (
-                  <Card key={asset.id} className="glass-card shadow-sm group relative overflow-hidden flex flex-col">
+                  <Card key={asset.id} className="glass-card shadow-sm relative overflow-hidden">
                     <div className="absolute top-0 left-0 w-1 h-full" style={{ backgroundColor: colorCode }} />
-                    <CardHeader className="pb-0 pt-3.5 px-4 flex flex-row items-start justify-between">
-                      <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setDrillDownAsset(asset)}>
-                         <div className="flex items-center gap-2.5">
-                           <div className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center" style={{ backgroundColor: colorCode + '20', color: colorCode }}>
-                             <Icon className="h-4.5 w-4.5" />
-                           </div>
-                           <div className="min-w-0">
-                             <CardTitle className="truncate text-sm font-bold sm:text-base">
-                               {asset.name}
-                             </CardTitle>
-                             <p className="truncate text-[11px] font-medium text-muted-foreground">
-                               {asset.ticker ? `${asset.ticker} · ` : ''}{assetTypeLabels[asset.assetType] ?? asset.assetType}
-                             </p>
-                           </div>
-                         </div>
-                      </div>
-                      <div className="flex shrink-0 gap-0.5 -mr-1">
-                        <Button variant="ghost" size="icon" aria-label="แก้ไข" className="h-7 w-7 text-muted-foreground hover:text-amber-500" onClick={() => { setEditAsset(asset); setOpenNew(true); }}>
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="icon" aria-label="ลบ" className="h-7 w-7 text-muted-foreground hover:text-rose-500" onClick={() => handleDeleteAsset(asset.id)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </CardHeader>
-                    
-                    <CardContent className="px-4 pb-3.5 pt-3 flex-1 flex flex-col justify-between">
-                      <div className="space-y-2.5">
-                        {/* Value Row */}
-                        <div className="flex justify-between items-end">
-                           <div>
-                              <p className="text-[11px] text-muted-foreground">มูลค่าปัจจุบัน</p>
-                              <div className="text-lg font-bold tabular-nums">฿{marketVal.toLocaleString(undefined, {maximumFractionDigits: 2})}</div>
-                           </div>
-                           <div className="text-right">
-                              <div className={cn("text-xs font-bold tabular-nums", isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
-                                 {isPositive ? '+' : ''}฿{pl.toLocaleString(undefined, {maximumFractionDigits: 2})}
-                              </div>
-                              <div className={cn("text-[11px] font-semibold tabular-nums", isPositive ? "text-emerald-600/80 dark:text-emerald-400/80" : "text-rose-600/80 dark:text-rose-400/80")}>
-                                 ({isPositive ? '+' : ''}{plPct.toFixed(2)}%)
-                              </div>
-                           </div>
-                        </div>
+                    <CardContent className="px-3.5 py-2.5 pl-4 space-y-2">
+                      {/* Row 1: Icon + Name + Market Value & P/L */}
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDrillDownAsset(asset)}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        >
+                          <div
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                            style={{ backgroundColor: colorCode + '20', color: colorCode }}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold leading-tight text-foreground">
+                              {asset.name}
+                            </p>
+                            <p className="truncate text-[10px] text-muted-foreground">
+                              {asset.ticker ? `${asset.ticker} · ` : ''}{assetTypeLabels[asset.assetType] ?? asset.assetType}
+                            </p>
+                          </div>
+                        </button>
 
-                        <div className="h-px w-full bg-border/50" />
-
-                        {/* Details Row */}
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                           <div>
-                              <p className="text-[10px] text-muted-foreground">จำนวนหน่วย</p>
-                              <p className="font-semibold tabular-nums">{asset.quantity.toLocaleString(undefined, {maximumFractionDigits: 6})}</p>
-                           </div>
-                           <div className="text-right">
-                              <p className="text-[10px] text-muted-foreground">ทุนเฉลี่ย</p>
-                              <p className="font-semibold tabular-nums">฿{avgCost.toLocaleString(undefined, {maximumFractionDigits: 4})}</p>
-                           </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-bold tabular-nums leading-tight text-foreground">
+                            ฿{marketVal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </p>
+                          <p className={cn("text-[10px] font-semibold tabular-nums", isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
+                            {isPositive ? '+' : ''}฿{pl.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({isPositive ? '+' : ''}{plPct.toFixed(2)}%)
+                          </p>
                         </div>
                       </div>
 
-                      {/* Action Buttons */}
-                      <div className="grid grid-cols-3 gap-1.5 mt-3.5">
-                        <Button variant="outline" size="sm" className="h-8 text-xs bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 border-emerald-500/25 dark:text-emerald-300" onClick={() => { setActiveAsset(asset); setActionType('BUY'); setLogTransaction(true); }}>
-                          ซื้อ
-                        </Button>
-                        <Button variant="outline" size="sm" className="h-8 text-xs bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 border-rose-500/25 dark:text-rose-300" onClick={() => { setActiveAsset(asset); setActionType('SELL'); setLogTransaction(true); }}>
-                          ขาย
-                        </Button>
-                        <Button variant="outline" size="sm" className="h-8 text-xs bg-secondary/50 hover:bg-secondary border-border/50" onClick={() => { setActiveAsset(asset); setActionType('UPDATE_PRICE'); setPriceMode('UNIT'); }}>
-                          อัปเดตราคา
-                        </Button>
+                      {/* Row 2: Compact holdings/cost + inline action buttons */}
+                      <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-2">
+                        <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                          {asset.quantity.toLocaleString(undefined, { maximumFractionDigits: 4 })} หน่วย · ทุน ฿{avgCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                        </p>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => { setActiveAsset(asset); setActionType('BUY'); setLogTransaction(true); }}
+                            className="rounded-md bg-emerald-500/12 px-2 py-1 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                          >
+                            ซื้อ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setActiveAsset(asset); setActionType('SELL'); setLogTransaction(true); }}
+                            className="rounded-md bg-rose-500/12 px-2 py-1 text-[10px] font-semibold text-rose-700 transition hover:bg-rose-500/20 dark:text-rose-300"
+                          >
+                            ขาย
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setActiveAsset(asset); setActionType('UPDATE_PRICE'); setPriceMode('UNIT'); }}
+                            className="rounded-md bg-muted px-2 py-1 text-[10px] font-semibold text-foreground transition hover:bg-muted/80"
+                          >
+                            ราคา
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="แก้ไข"
+                            onClick={() => { setEditAsset(asset); setOpenNew(true); }}
+                            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-amber-500"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="ลบ"
+                            onClick={() => handleDeleteAsset(asset.id)}
+                            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>

@@ -2,6 +2,8 @@ import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET(req: Request) {
   const session = await auth()
   if (!session?.user?.id) {
@@ -43,7 +45,7 @@ export async function GET(req: Request) {
         year: year,
         estimatedIncome: estimatedIncome,
         bonus: 0,
-        socialSecurity: Math.min(estimatedIncome * 0.05, 9000), // เดาจากฐานรายได้
+        socialSecurity: 0, // ข้าราชการไม่มีประกันสังคม
       }
     })
   }
@@ -65,26 +67,50 @@ export async function GET(req: Request) {
     }
   })
 
+  let actualGpf = 0;
   let actualSsf = 0;
   let actualRmf = 0;
   let actualThaiEsg = 0;
 
   investmentTxs.forEach(tx => {
-    const val = tx.quantity * tx.price;
+    const val = tx.quantity * tx.price + (tx.fee || 0);
     const name = tx.investment.name.toUpperCase();
     const note = (tx.investment.notes || '').toUpperCase();
     
-    if (name.includes('SSF') || note.includes('SSF')) actualSsf += val;
+    if (name.includes('กบข') || name.includes('GPF') || note.includes('กบข') || note.includes('GPF')) actualGpf += val;
+    else if (name.includes('SSF') || note.includes('SSF')) actualSsf += val;
     else if (name.includes('RMF') || note.includes('RMF')) actualRmf += val;
-    else if (name.includes('ESG') || note.includes('ESG') || name.includes('TESG')) actualThaiEsg += val;
+    else if (name.includes('ESG') || note.includes('ESG') || note.includes('TESG')) actualThaiEsg += val;
   })
+
+  // Fallback: detect settled GPF expense transactions if no investment transactions logged yet
+  if (actualGpf === 0) {
+    const gpfTxs = await prisma.transaction.findMany({
+      where: {
+        userId: session.user.id,
+        type: 'EXPENSE',
+        isSettled: true,
+        date: {
+          gte: new Date(Date.UTC(year, 0, 1)),
+          lt: new Date(Date.UTC(year + 1, 0, 1))
+        },
+      },
+      select: { amount: true, description: true, note: true }
+    })
+    gpfTxs.forEach((t) => {
+      if (/(กบข|gpf)/i.test(`${t.description || ''} ${t.note || ''}`)) {
+        actualGpf += t.amount
+      }
+    })
+  }
 
   return NextResponse.json({
     profile,
     actualInvestments: {
-      ssf: actualSsf,
-      rmf: actualRmf,
-      thaiEsg: actualThaiEsg
+      gpf: Math.round(actualGpf * 100) / 100,
+      ssf: Math.round(actualSsf * 100) / 100,
+      rmf: Math.round(actualRmf * 100) / 100,
+      thaiEsg: Math.round(actualThaiEsg * 100) / 100,
     }
   })
 }

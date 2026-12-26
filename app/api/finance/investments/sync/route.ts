@@ -21,31 +21,65 @@ export async function POST(req: Request) {
     }
 
     let updatedCount = 0
+    let usdToThb: number | null = null
 
-    // อัปเดตราคาทีละตัว (ใช้ Promise.all ได้ถ้ามีเยอะ แต่เพื่อป้องกัน Rate Limit ให้ทยอยดึง)
+    // Fetch live USD/THB rate once if needed
+    const getUsdToThb = async (): Promise<number | null> => {
+      if (usdToThb !== null) return usdToThb
+      try {
+        const fx = (await yahooFinance.quote('THB=X')) as any
+        if (fx?.regularMarketPrice && fx.regularMarketPrice > 0) {
+          usdToThb = Number(fx.regularMarketPrice)
+          return usdToThb
+        }
+      } catch (e: any) {
+        console.warn('Failed to fetch THB=X rate:', e?.message)
+      }
+      return null
+    }
+
+    const updatedItems: string[] = []
+
+    // อัปเดตราคาทีละตัว (ป้องกัน Rate Limit)
     for (const inv of investments) {
       try {
         if (!inv.ticker) continue
-        
-        // ดึงราคาจาก Yahoo Finance
-        const quote = await yahooFinance.quote(inv.ticker) as any
-        const currentPrice = quote.regularMarketPrice
 
-        if (currentPrice && currentPrice > 0) {
-          // อัปเดตราคาล่าสุดลงฐานข้อมูล
-          await prisma.investment.update({
-            where: { id: inv.id },
-            data: { currentPrice }
-          })
-          updatedCount++
+        const ticker = inv.ticker.trim().toUpperCase()
+        const quote = (await yahooFinance.quote(ticker)) as any
+        let currentPrice = Number(quote?.regularMarketPrice)
+        const quoteCurrency = String(quote?.currency || '').toUpperCase()
+
+        if (!currentPrice || currentPrice <= 0) continue
+
+        let converted = false
+        if (quoteCurrency === 'USD' && (inv.currency || 'THB').toUpperCase() === 'THB') {
+          const rate = await getUsdToThb()
+          if (rate && rate > 0) {
+            currentPrice = Math.round(currentPrice * rate * 100) / 100
+            converted = true
+          }
+        } else {
+          currentPrice = Math.round(currentPrice * 1000) / 1000
         }
+
+        await prisma.investment.update({
+          where: { id: inv.id },
+          data: { currentPrice },
+        })
+        updatedCount++
+        updatedItems.push(`${ticker}${converted ? ' (USD→THB)' : ''}`)
       } catch (err: any) {
         console.warn(`Failed to fetch quote for ${inv.ticker}: ${err.message}`)
-        // ข้ามตัวที่ error (เช่น Ticker ผิด) ไปทำตัวต่อไป
       }
     }
 
-    return NextResponse.json({ success: true, updated: updatedCount })
+    return NextResponse.json({
+      success: true,
+      updated: updatedCount,
+      usdToThb: usdToThb ? Math.round(usdToThb * 100) / 100 : null,
+      items: updatedItems,
+    })
   } catch (error: any) {
     console.error('Market sync error:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
