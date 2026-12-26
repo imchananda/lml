@@ -902,92 +902,140 @@ export default function TransactionsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Confirm Actual Investment Fill Price Dialog */}
+      {/* Confirm Actual Investment Fill Price Dialog (simplified 1-click for GPF/PVD) */}
       <Dialog open={!!invConfirmTx} onOpenChange={(val) => !val && setInvConfirmTx(null)}>
         <DialogContent className="sm:max-w-[400px] glass-card border-border/60">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-sky-600 dark:text-sky-400">
-              <TrendingUp className="h-5 w-5" />
-              ยืนยันราคาซื้อจริง
-            </DialogTitle>
-            <DialogDescription>
-              {invConfirmTx
-                ? `${invConfirmTx.description || "ลงทุน"} (ยอดที่จ่าย ฿${invConfirmTx.amount.toLocaleString()}) — กรอกราคา/หน่วยจริงตามสลิปเพื่อให้ต้นทุนเฉลี่ยแม่นยำ`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={submitInvBuyConfirm} className="space-y-3 pt-1">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">ราคาต่อหน่วย (฿)</label>
-                <Input
-                  type="number"
-                  step="any"
-                  min="0"
-                  required
-                  value={invBuyPrice}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    setInvBuyPrice(v)
-                    const p = Number(v)
-                    const f = Math.max(0, Number(invBuyFee) || 0)
-                    if (invConfirmTx && p > 0) {
-                      const net = Math.max(0, invConfirmTx.amount - f)
-                      setInvBuyQty(String(Math.round((net / p) * 1_000_000) / 1_000_000))
-                    }
-                  }}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">จำนวนหน่วย</label>
-                <Input
-                  type="number"
-                  step="any"
-                  min="0.000001"
-                  required
-                  value={invBuyQty}
-                  onChange={(e) => setInvBuyQty(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">ค่าธรรมเนียม (฿)</label>
-              <Input
-                type="number"
-                step="any"
-                min="0"
-                value={invBuyFee}
-                onChange={(e) => {
-                  const v = e.target.value
-                  setInvBuyFee(v)
-                  const p = Number(invBuyPrice)
-                  const f = Math.max(0, Number(v) || 0)
-                  if (invConfirmTx && p > 0) {
-                    const net = Math.max(0, invConfirmTx.amount - f)
-                    setInvBuyQty(String(Math.round((net / p) * 1_000_000) / 1_000_000))
-                  }
-                }}
-              />
-            </div>
-            <div className="flex gap-2 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                className="flex-1"
-                onClick={() => setInvConfirmTx(null)}
-              >
-                ยกเลิก
-              </Button>
-              <Button
-                type="submit"
-                disabled={invBuySaving}
-                className="flex-1 bg-sky-600 text-white hover:bg-sky-700"
-              >
-                {invBuySaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                ยืนยันบันทึกซื้อ
-              </Button>
-            </div>
-          </form>
+          {(() => {
+            const invIdTag = invConfirmTx ? parseClientNoteTag(invConfirmTx.note, "invId") : null
+            const targetInv = invIdTag ? investments.find((i) => i.id === invIdTag) : null
+            const isBalanceFund = Boolean(
+              invConfirmTx &&
+                /(กบข|gpf|pvd|สำรองเลี้ยงชีพ)/i.test(
+                  `${targetInv?.name || ""} ${targetInv?.ticker || ""} ${invConfirmTx.description || ""}`
+                )
+            )
+            const displayInvName = targetInv?.name || invConfirmTx?.description || "กบข."
+
+            if (isBalanceFund && invConfirmTx) {
+              return (
+                <>
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2 text-sky-600 dark:text-sky-400">
+                      <TrendingUp className="h-5 w-5" />
+                      ยืนยันบวกเข้า {displayInvName}
+                    </DialogTitle>
+                    <DialogDescription>
+                      บวกยอดเงินเข้าบัญชี {displayInvName} และบันทึกต้นทุนลดหย่อนภาษี
+                    </DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={submitInvBuyConfirm} className="space-y-4 pt-1">
+                    <div className="rounded-xl border border-sky-500/20 bg-sky-500/10 py-4 text-center">
+                      <p className="text-xs text-sky-700 dark:text-sky-300">บวกเข้า {displayInvName}</p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                        +฿{invConfirmTx.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                    <Button
+                      type="submit"
+                      disabled={invBuySaving}
+                      className="h-11 w-full bg-sky-600 text-white hover:bg-sky-700"
+                    >
+                      {invBuySaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                      ยืนยัน
+                    </Button>
+                  </form>
+                </>
+              )
+            }
+
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2 text-sky-600 dark:text-sky-400">
+                    <TrendingUp className="h-5 w-5" />
+                    ยืนยันราคาซื้อจริง
+                  </DialogTitle>
+                  <DialogDescription>
+                    {invConfirmTx
+                      ? `${invConfirmTx.description || "ลงทุน"} (ยอดที่จ่าย ฿${invConfirmTx.amount.toLocaleString()}) — กรอกราคา/หน่วยจริงตามสลิปเพื่อให้ต้นทุนเฉลี่ยแม่นยำ`
+                      : ""}
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={submitInvBuyConfirm} className="space-y-3 pt-1">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">ราคาต่อหน่วย (฿)</label>
+                      <Input
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        value={invBuyPrice}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          setInvBuyPrice(v)
+                          const p = Number(v)
+                          const f = Math.max(0, Number(invBuyFee) || 0)
+                          if (invConfirmTx && p > 0) {
+                            const net = Math.max(0, invConfirmTx.amount - f)
+                            setInvBuyQty(String(Math.round((net / p) * 1_000_000) / 1_000_000))
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">จำนวนหน่วย</label>
+                      <Input
+                        type="number"
+                        step="any"
+                        min="0.000001"
+                        required
+                        value={invBuyQty}
+                        onChange={(e) => setInvBuyQty(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">ค่าธรรมเนียม (฿)</label>
+                    <Input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={invBuyFee}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setInvBuyFee(v)
+                        const p = Number(invBuyPrice)
+                        const f = Math.max(0, Number(v) || 0)
+                        if (invConfirmTx && p > 0) {
+                          const net = Math.max(0, invConfirmTx.amount - f)
+                          setInvBuyQty(String(Math.round((net / p) * 1_000_000) / 1_000_000))
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setInvConfirmTx(null)}
+                    >
+                      ยกเลิก
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={invBuySaving}
+                      className="flex-1 bg-sky-600 text-white hover:bg-sky-700"
+                    >
+                      {invBuySaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                      ยืนยันบันทึกซื้อ
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )
+          })()}
         </DialogContent>
       </Dialog>
 

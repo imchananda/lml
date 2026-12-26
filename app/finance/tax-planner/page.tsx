@@ -43,6 +43,19 @@ export default function TaxPlannerPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString())
+  const [salaryQ1, setSalaryQ1] = useState<string>("") // ม.ค.–มี.ค. (3 เดือน)
+  const [salaryMid, setSalaryMid] = useState<string>("") // เม.ย.–ก.ย. (6 เดือน)
+  const [salaryQ4, setSalaryQ4] = useState<string>("") // ต.ค.–ธ.ค. (3 เดือน)
+  const [extraIncome, setExtraIncome] = useState<string>("0")
+
+  const applyCivilSalary = (q1Str: string, midStr: string, q4Str: string, extraStr: string) => {
+    const q1 = Number(q1Str) || 0
+    const mid = Number(midStr) || 0
+    const q4 = Number(q4Str) || 0
+    const extra = Number(extraStr) || 0
+    const total = Math.round((q1 * 3 + mid * 6 + q4 * 3 + extra) * 100) / 100
+    setProfile((prev) => ({ ...prev, estimatedIncome: total }))
+  }
 
   const fetchTaxData = (year: string) => {
     setIsLoading(true)
@@ -50,11 +63,16 @@ export default function TaxPlannerPage() {
       .then(res => res.json())
       .then(data => {
         if (!data.error) {
-          if (data.profile) {
-            setProfile({ ...defaultProfile, ...data.profile, socialSecurity: 0 })
-          } else {
-            setProfile({ ...defaultProfile, ...data, socialSecurity: 0 })
-          }
+          const loaded = data.profile
+            ? { ...defaultProfile, ...data.profile, socialSecurity: 0 }
+            : { ...defaultProfile, ...data, socialSecurity: 0 }
+          setProfile(loaded)
+          const monthlyAvg = loaded.estimatedIncome > 0 ? Math.round((loaded.estimatedIncome / 12) * 100) / 100 : 0
+          const initVal = monthlyAvg > 0 ? String(monthlyAvg) : ""
+          setSalaryQ1(initVal)
+          setSalaryMid(initVal)
+          setSalaryQ4(initVal)
+          setExtraIncome("0")
           if (data.actualInvestments) {
             setActualInvestments(data.actualInvestments)
           } else {
@@ -194,8 +212,80 @@ export default function TaxPlannerPage() {
                     <Briefcase className="w-4 h-4 text-blue-500" />
                     <h3 className="text-sm sm:text-base font-semibold">รายได้ประเมินทั้งปี</h3>
                   </div>
+                  <div className="space-y-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3.5">
+                    <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">
+                      คำนวณเงินเดือนข้าราชการตามปีภาษี (ม.ค.–ธ.ค.)
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-1">
+                        <Label className="text-[10px] sm:text-[11px] text-muted-foreground whitespace-nowrap">ม.ค.–มี.ค. (×3)</Label>
+                        <Input
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          placeholder="20280"
+                          className="bg-background px-2 text-xs sm:text-sm tabular-nums"
+                          value={salaryQ1}
+                          onChange={(e) => {
+                            const v = e.target.value
+                            setSalaryQ1(v)
+                            applyCivilSalary(v, salaryMid, salaryQ4, extraIncome)
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[10px] sm:text-[11px] text-muted-foreground whitespace-nowrap">เม.ย.–ก.ย. (×6)</Label>
+                        <Input
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          placeholder="20280"
+                          className="bg-background px-2 text-xs sm:text-sm tabular-nums"
+                          value={salaryMid}
+                          onChange={(e) => {
+                            const v = e.target.value
+                            setSalaryMid(v)
+                            applyCivilSalary(salaryQ1, v, salaryQ4, extraIncome)
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[10px] sm:text-[11px] text-muted-foreground whitespace-nowrap">ต.ค.–ธ.ค. (×3)</Label>
+                        <Input
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          placeholder="21000"
+                          className="bg-background px-2 text-xs sm:text-sm tabular-nums"
+                          value={salaryQ4}
+                          onChange={(e) => {
+                            const v = e.target.value
+                            setSalaryQ4(v)
+                            applyCivilSalary(salaryQ1, salaryMid, v, extraIncome)
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-muted-foreground">รายได้อื่น / เงินตกเบิกทั้งปี (ไม่บังคับ)</Label>
+                      <Input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        placeholder="0"
+                        className="bg-background text-sm tabular-nums"
+                        value={extraIncome}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          setExtraIncome(v)
+                          applyCivilSalary(salaryQ1, salaryMid, salaryQ4, v)
+                        }}
+                      />
+                    </div>
+                  </div>
+
                   <div className="space-y-2">
-                    <Label className="text-xs sm:text-sm font-medium">เงินเดือน + รายได้ประจำทั้งปี (บาท)</Label>
+                    <Label className="text-xs sm:text-sm font-medium">รวมเงินเดือน + รายได้ทั้งปี (บาท)</Label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-muted-foreground">฿</span>
                       <Input 

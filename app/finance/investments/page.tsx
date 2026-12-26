@@ -461,11 +461,17 @@ export default function InvestmentsPage() {
                         </div>
                       </div>
 
-                      {/* Row 2: Compact holdings/cost + inline action buttons */}
+                      {/* Row 2: Compact holdings/cost (hide fractional units for GPF/PVD balance assets) */}
                       <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-2">
-                        <p className="truncate text-[11px] text-muted-foreground tabular-nums">
-                          {asset.quantity.toLocaleString(undefined, { maximumFractionDigits: 4 })} หน่วย · ทุน ฿{avgCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                        </p>
+                        {/(กบข|gpf|pvd|สำรองเลี้ยงชีพ)/i.test(`${asset.name} ${asset.ticker || ''}`) ? (
+                          <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                            เงินต้น ฿{asset.costBasis.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </p>
+                        ) : (
+                          <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                            {asset.quantity.toLocaleString(undefined, { maximumFractionDigits: 4 })} หน่วย · ทุน ฿{avgCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </p>
+                        )}
                         <div className="flex shrink-0 items-center gap-1">
                           <button
                             type="button"
