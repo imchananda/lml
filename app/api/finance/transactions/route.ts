@@ -37,7 +37,61 @@ function parsePrincipalFromNote(note: string | null | undefined, fallbackAmount:
   return Number.isFinite(val) && val >= 0 ? val : fallbackAmount
 }
 
-const DEBT_KEYWORD_RE = /(สินเชื่อ|หนี้|ผ่อน|ชำระหนี้|บัตรเครดิต|กู้|loan|debt)/i
+const DEBT_KEYWORD_RE =
+  /(สินเชื่อ|สิเนเชื่อ|หนี้|ผ่อน|ชำระหนี้|ค่างวด|งวด|กยศ|ดอกเบี้ย|บัตรเครดิต|กู้|loan|debt|credit|installment)/i
+
+type SyncDetail = {
+  debtName?: string
+  principalPaid?: number
+  interestPaid?: number
+  nextBalance?: number
+}
+
+async function createDebtPaymentInTx(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  params: {
+    debt: { id: string; name: string; currentBalance: number; interestRate: number }
+    amount: number
+    date: Date
+    description: string | null
+  }
+) {
+  const { debt, amount, date, description } = params
+  const autoInterest = round2(debt.currentBalance * (debt.interestRate / 100 / 12))
+  const interestPaid = round2(Math.min(amount, autoInterest))
+  const principalPaid = round2(Math.max(0, amount - interestPaid))
+  const nextBalance = round2(Math.max(0, debt.currentBalance - principalPaid))
+  const baseNote = `ชำระหนี้อัตโนมัติจาก: ${description || 'รายรับ-รายจ่าย'}`
+  const breakdownNote =
+    interestPaid > 0
+      ? `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()} | ดอกเบี้ย ฿${interestPaid.toLocaleString()}]`
+      : `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()}]`
+
+  const payment = await tx.debtPayment.create({
+    data: {
+      debtId: debt.id,
+      amount,
+      date,
+      note: breakdownNote,
+    },
+  })
+  await tx.debt.update({
+    where: { id: debt.id },
+    data: {
+      currentBalance: nextBalance,
+      asOfDate: date,
+    },
+  })
+  return {
+    payment,
+    detail: {
+      debtName: debt.name,
+      principalPaid,
+      interestPaid,
+      nextBalance,
+    } satisfies SyncDetail,
+  }
+}
 
 export const dynamic = 'force-dynamic'
 
@@ -143,10 +197,11 @@ export async function DELETE(req: Request) {
         if (payment) {
           const debt = await tx.debt.findUnique({ where: { id: payment.debtId } })
           if (debt && debt.userId === userId) {
+            const restoreAmount = parsePrincipalFromNote(payment.note, payment.amount)
             await tx.debt.update({
               where: { id: debt.id },
               data: {
-                currentBalance: Math.min(debt.totalAmount, debt.currentBalance + payment.amount),
+                currentBalance: round2(Math.min(debt.totalAmount, debt.currentBalance + restoreAmount)),
                 asOfDate: new Date(),
               },
             })
@@ -182,13 +237,23 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Path A: Atomic link / unlink update (only allowed when not currently settled)
+    // Path A: Atomic link / unlink update
     if (
       ('linkedPotId' in updateData || 'linkedDebtId' in updateData) &&
       !('amount' in updateData) &&
       !('isSettled' in updateData)
     ) {
-      if (existing.isSettled && (existing.linkedSavingTxId || existing.linkedDebtPaymentId)) {
+      // Check if existing linked records actually exist (ignore stale/orphaned IDs)
+      const [existingSavingTx, existingDebtPayment] = await Promise.all([
+        existing.linkedSavingTxId
+          ? prisma.savingTransaction.findUnique({ where: { id: existing.linkedSavingTxId } })
+          : null,
+        existing.linkedDebtPaymentId
+          ? prisma.debtPayment.findUnique({ where: { id: existing.linkedDebtPaymentId } })
+          : null,
+      ])
+
+      if (existing.isSettled && (existingSavingTx || existingDebtPayment)) {
         return NextResponse.json(
           { error: 'กรุณายกเลิกติ๊ก “รับ/จ่ายแล้ว” ก่อนเปลี่ยนการผูกข้อมูล' },
           { status: 409 }
@@ -199,26 +264,86 @@ export async function PATCH(req: Request) {
       const linkedDebtId = linkedPotId ? null : parsedLink.linkedDebtId || null
 
       // Validate ownership of target pot or debt
+      let targetPot: { id: string; userId: string } | null = null
+      let targetDebt: {
+        id: string
+        userId: string
+        name: string
+        currentBalance: number
+        interestRate: number
+      } | null = null
+
       if (linkedPotId) {
         const pot = await prisma.savingPot.findUnique({ where: { id: linkedPotId } })
         if (!pot || pot.userId !== userId) {
           return NextResponse.json({ error: 'ไม่พบกระปุกเงินออมนี้' }, { status: 404 })
         }
+        targetPot = pot
       }
       if (linkedDebtId) {
         const debt = await prisma.debt.findUnique({ where: { id: linkedDebtId } })
         if (!debt || debt.userId !== userId) {
           return NextResponse.json({ error: 'ไม่พบรายการหนี้นี้' }, { status: 404 })
         }
+        targetDebt = debt
       }
 
-      const updated = await prisma.transaction.update({
-        where: { id },
-        data: { linkedPotId, linkedDebtId },
-        include: {
-          category: true,
-          subItems: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] },
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        let nextSavingTxId = existingSavingTx ? existing.linkedSavingTxId : null
+        let nextDebtPaymentId = existingDebtPayment ? existing.linkedDebtPaymentId : null
+        let syncAction: 'DEPOSITED' | 'DEBT_PAID' | null = null
+        let syncDetail: SyncDetail | null = null
+        let syncReason: string | null = null
+
+        // If the item is already marked settled, sync right away so user doesn't need to uncheck/recheck
+        if (existing.isSettled) {
+          if (targetPot && !nextSavingTxId) {
+            const sTx = await tx.savingTransaction.create({
+              data: {
+                potId: targetPot.id,
+                amount: existing.amount,
+                type: 'DEPOSIT',
+                date: existing.date,
+                note: `ออมอัตโนมัติจาก: ${existing.description || 'รายรับ-รายจ่าย'}`,
+              },
+            })
+            await tx.savingPot.update({
+              where: { id: targetPot.id },
+              data: { savedAmount: { increment: existing.amount } },
+            })
+            nextSavingTxId = sTx.id
+            syncAction = 'DEPOSITED'
+          } else if (targetDebt && !nextDebtPaymentId) {
+            if (existing.type !== 'EXPENSE') {
+              syncReason = 'รายการนี้ถูกตั้งเป็นรายรับ จึงไม่ได้ตัดยอดหนี้อัตโนมัติ'
+            } else {
+              const res = await createDebtPaymentInTx(tx, {
+                debt: targetDebt,
+                amount: existing.amount,
+                date: existing.date,
+                description: existing.description,
+              })
+              nextDebtPaymentId = res.payment.id
+              syncAction = 'DEBT_PAID'
+              syncDetail = res.detail
+            }
+          }
+        }
+
+        const record = await tx.transaction.update({
+          where: { id },
+          data: {
+            linkedPotId,
+            linkedDebtId,
+            linkedSavingTxId: nextSavingTxId,
+            linkedDebtPaymentId: nextDebtPaymentId,
+          },
+          include: {
+            category: true,
+            subItems: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] },
+          },
+        })
+        return { ...record, syncAction, syncDetail, syncReason }
       })
       return NextResponse.json(updated)
     }
@@ -228,14 +353,24 @@ export async function PATCH(req: Request) {
       const { isSettled } = toggleSettledSchema.parse(updateData)
 
       const updated = await prisma.$transaction(async (tx) => {
-        let nextSavingTxId = existing.linkedSavingTxId
-        let nextDebtPaymentId = existing.linkedDebtPaymentId
+        // Verify existing linked records actually exist (auto-heal stale/orphaned IDs)
+        const existingSavingTx = existing.linkedSavingTxId
+          ? await tx.savingTransaction.findUnique({ where: { id: existing.linkedSavingTxId } })
+          : null
+        const existingDebtPayment = existing.linkedDebtPaymentId
+          ? await tx.debtPayment.findUnique({ where: { id: existing.linkedDebtPaymentId } })
+          : null
+
+        let nextSavingTxId = existingSavingTx ? existing.linkedSavingTxId : null
+        let nextDebtPaymentId = existingDebtPayment ? existing.linkedDebtPaymentId : null
         let nextLinkedDebtId = existing.linkedDebtId
         let syncAction: 'DEPOSITED' | 'DEPOSIT_REVERSED' | 'DEBT_PAID' | 'DEBT_REVERSED' | null = null
+        let syncDetail: SyncDetail | null = null
+        let syncReason: string | null = null
 
         if (isSettled && !existing.isSettled) {
           // CHECK ON: apply linked saving deposit or debt payment exactly once
-          if (existing.linkedPotId && !existing.linkedSavingTxId) {
+          if (existing.linkedPotId && !nextSavingTxId) {
             const pot = await tx.savingPot.findUnique({ where: { id: existing.linkedPotId } })
             if (pot && pot.userId === userId) {
               const sTx = await tx.savingTransaction.create({
@@ -254,15 +389,25 @@ export async function PATCH(req: Request) {
               nextSavingTxId = sTx.id
               syncAction = 'DEPOSITED'
             }
-          } else if (!existing.linkedDebtPaymentId && existing.type === 'EXPENSE' && !existing.linkedPotId) {
-            // Resolve explicit linkedDebtId OR smart auto-match by keyword (loan/สินเชื่อ/หนี้/ผ่อน)
-            let targetDebt = existing.linkedDebtId
-              ? await tx.debt.findUnique({ where: { id: existing.linkedDebtId } })
-              : null
+          } else if (!nextDebtPaymentId && !existing.linkedPotId) {
+            const labelText = `${existing.description || ''} ${existing.note || ''} ${existing.category?.name || ''}`
+            const looksLikeDebt = DEBT_KEYWORD_RE.test(labelText)
 
-            if (!targetDebt) {
-              const labelText = `${existing.description || ''} ${existing.note || ''} ${existing.category?.name || ''}`
-              if (DEBT_KEYWORD_RE.test(labelText)) {
+            if (existing.type !== 'EXPENSE') {
+              if (existing.linkedDebtId || looksLikeDebt) {
+                syncReason = 'รายการนี้ถูกตั้งเป็นรายรับ จึงไม่ได้ตัดยอดหนี้อัตโนมัติ'
+              }
+            } else {
+              // Resolve explicit linkedDebtId OR smart auto-match by keyword (loan/สินเชื่อ/หนี้/ผ่อน)
+              let targetDebt = existing.linkedDebtId
+                ? await tx.debt.findUnique({ where: { id: existing.linkedDebtId } })
+                : null
+
+              if (targetDebt && targetDebt.userId !== userId) {
+                targetDebt = null
+              }
+
+              if (!targetDebt && looksLikeDebt) {
                 const activeDebts = await tx.debt.findMany({
                   where: { userId, isActive: true },
                   orderBy: { createdAt: 'desc' },
@@ -273,82 +418,65 @@ export async function PATCH(req: Request) {
                   const lowerLabel = labelText.toLowerCase()
                   targetDebt =
                     activeDebts.find((d) => lowerLabel.includes(d.name.toLowerCase())) || null
+                  if (!targetDebt) {
+                    syncReason = 'พบหนี้หลายรายการ กรุณากดปุ่ม “ผูกออม/หนี้” เพื่อเลือกหนี้ที่ต้องการตัดยอด'
+                  }
+                } else {
+                  syncReason = 'ยังไม่มีรายการหนี้ที่ติดตามในหน้า “หนี้สิน”'
                 }
               }
-            }
 
-            if (targetDebt && targetDebt.userId === userId) {
-              // Reducing-balance (ลดต้นลดดอก) calculation matching /api/finance/debt
-              const autoInterest = round2(targetDebt.currentBalance * (targetDebt.interestRate / 100 / 12))
-              const interestPaid = round2(Math.min(existing.amount, autoInterest))
-              const principalPaid = round2(Math.max(0, existing.amount - interestPaid))
-              const nextBalance = round2(Math.max(0, targetDebt.currentBalance - principalPaid))
-              const baseNote = `ชำระหนี้อัตโนมัติจาก: ${existing.description || 'รายรับ-รายจ่าย'}`
-              const breakdownNote =
-                interestPaid > 0
-                  ? `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()} | ดอกเบี้ย ฿${interestPaid.toLocaleString()}]`
-                  : `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()}]`
-
-              const payment = await tx.debtPayment.create({
-                data: {
-                  debtId: targetDebt.id,
+              if (targetDebt) {
+                const res = await createDebtPaymentInTx(tx, {
+                  debt: targetDebt,
                   amount: existing.amount,
                   date: existing.date,
-                  note: breakdownNote,
-                },
-              })
-              await tx.debt.update({
-                where: { id: targetDebt.id },
-                data: {
-                  currentBalance: nextBalance,
-                  asOfDate: existing.date,
-                },
-              })
-              nextLinkedDebtId = targetDebt.id
-              nextDebtPaymentId = payment.id
-              syncAction = 'DEBT_PAID'
+                  description: existing.description,
+                })
+                nextLinkedDebtId = targetDebt.id
+                nextDebtPaymentId = res.payment.id
+                syncAction = 'DEBT_PAID'
+                syncDetail = res.detail
+              } else if (existing.linkedDebtId && !syncReason) {
+                syncReason = 'ไม่พบรายการหนี้ที่ผูกไว้ (อาจถูกลบไปแล้ว)'
+              }
             }
           }
         } else if (!isSettled && existing.isSettled) {
           // CHECK OFF (Undo): cleanly reverse linked saving deposit or debt payment
-          if (existing.linkedSavingTxId) {
-            const sTx = await tx.savingTransaction.findUnique({
-              where: { id: existing.linkedSavingTxId },
-            })
-            if (sTx) {
-              const pot = await tx.savingPot.findUnique({ where: { id: sTx.potId } })
-              if (pot && pot.userId === userId) {
-                await tx.savingPot.update({
-                  where: { id: pot.id },
-                  data: { savedAmount: Math.max(0, pot.savedAmount - sTx.amount) },
-                })
-              }
-              await tx.savingTransaction.delete({ where: { id: sTx.id } })
-              nextSavingTxId = null
-              syncAction = 'DEPOSIT_REVERSED'
+          if (existingSavingTx) {
+            const pot = await tx.savingPot.findUnique({ where: { id: existingSavingTx.potId } })
+            if (pot && pot.userId === userId) {
+              await tx.savingPot.update({
+                where: { id: pot.id },
+                data: { savedAmount: Math.max(0, pot.savedAmount - existingSavingTx.amount) },
+              })
             }
+            await tx.savingTransaction.delete({ where: { id: existingSavingTx.id } })
+            nextSavingTxId = null
+            syncAction = 'DEPOSIT_REVERSED'
           }
 
-          if (existing.linkedDebtPaymentId) {
-            const payment = await tx.debtPayment.findUnique({
-              where: { id: existing.linkedDebtPaymentId },
-            })
-            if (payment) {
-              const debt = await tx.debt.findUnique({ where: { id: payment.debtId } })
-              if (debt && debt.userId === userId) {
-                const restoreAmount = parsePrincipalFromNote(payment.note, payment.amount)
-                await tx.debt.update({
-                  where: { id: debt.id },
-                  data: {
-                    currentBalance: round2(Math.min(debt.totalAmount, debt.currentBalance + restoreAmount)),
-                    asOfDate: new Date(),
-                  },
-                })
-              }
-              await tx.debtPayment.delete({ where: { id: payment.id } })
-              nextDebtPaymentId = null
-              syncAction = 'DEBT_REVERSED'
+          if (existingDebtPayment) {
+            const debt = await tx.debt.findUnique({ where: { id: existingDebtPayment.debtId } })
+            if (debt && debt.userId === userId) {
+              const restoreAmount = parsePrincipalFromNote(
+                existingDebtPayment.note,
+                existingDebtPayment.amount
+              )
+              await tx.debt.update({
+                where: { id: debt.id },
+                data: {
+                  currentBalance: round2(
+                    Math.min(debt.totalAmount, debt.currentBalance + restoreAmount)
+                  ),
+                  asOfDate: new Date(),
+                },
+              })
             }
+            await tx.debtPayment.delete({ where: { id: existingDebtPayment.id } })
+            nextDebtPaymentId = null
+            syncAction = 'DEBT_REVERSED'
           }
         }
 
@@ -366,7 +494,7 @@ export async function PATCH(req: Request) {
           },
         })
 
-        return { ...record, syncAction }
+        return { ...record, syncAction, syncDetail, syncReason }
       })
 
       return NextResponse.json(updated)

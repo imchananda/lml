@@ -77,7 +77,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
 
   const fetchDebts = useCallback(async () => {
     try {
-      const res = await fetch("/api/finance/debt")
+      const res = await fetch("/api/finance/debt", { cache: "no-store" })
       if (res.ok) setDebts(await res.json())
     } catch {
       toast.error("โหลดข้อมูลหนี้ไม่สำเร็จ")

@@ -138,7 +138,7 @@ export default function TransactionsPage() {
   const fetchTxs = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/finance/transactions?month=${month}&year=${year}`)
+      const res = await fetch(`/api/finance/transactions?month=${month}&year=${year}`, { cache: "no-store" })
       if (res.ok) {
         setTxs(await res.json())
       } else {
@@ -154,8 +154,8 @@ export default function TransactionsPage() {
   const fetchLinkTargets = useCallback(async () => {
     try {
       const [potRes, debtRes] = await Promise.all([
-        fetch("/api/finance/saving-pots"),
-        fetch("/api/finance/debt"),
+        fetch("/api/finance/saving-pots", { cache: "no-store" }),
+        fetch("/api/finance/debt", { cache: "no-store" }),
       ])
       if (potRes.ok) setSavingPots(await potRes.json())
       if (debtRes.ok) setDebts(await debtRes.json())
@@ -238,9 +238,22 @@ export default function TransactionsPage() {
         toast.error(data.error || "ผูกข้อมูลไม่สำเร็จ")
         return
       }
-      setTxs((prev) => prev.map((t) => (t.id === linkTx.id ? data : t)))
+      const { syncAction, syncDetail, syncReason, ...record } = data
+      setTxs((prev) => prev.map((t) => (t.id === linkTx.id ? record : t)))
       setLinkTx(null)
-      if (payload.linkedPotId) {
+      if (syncAction === "DEBT_PAID") {
+        toast.success(
+          syncDetail
+            ? `ผูกและตัดยอด ${syncDetail.debtName || "หนี้"} แล้ว · ต้น ฿${Number(syncDetail.principalPaid ?? 0).toLocaleString()} / ดอก ฿${Number(syncDetail.interestPaid ?? 0).toLocaleString()} (คงเหลือ ฿${Number(syncDetail.nextBalance ?? 0).toLocaleString()})`
+            : `ผูกและตัดยอดหนี้ ฿${linkTx.amount.toLocaleString()} แล้ว`
+        )
+        fetchLinkTargets()
+      } else if (syncAction === "DEPOSITED") {
+        toast.success(`ผูกและฝากเข้ากระปุกออม ฿${linkTx.amount.toLocaleString()} แล้ว`)
+        fetchLinkTargets()
+      } else if (syncReason) {
+        toast.warning(syncReason)
+      } else if (payload.linkedPotId) {
         toast.success("ผูกกับกระปุกออมแล้ว — เมื่อติ๊กจ่ายแล้วจะฝากเงินให้อัตโนมัติครั้งเดียว")
       } else if (payload.linkedDebtId) {
         toast.success("ผูกกับหนี้สินแล้ว — เมื่อติ๊กจ่ายแล้วจะตัดยอดหนี้ให้อัตโนมัติครั้งเดียว")
@@ -297,7 +310,7 @@ export default function TransactionsPage() {
       })
       if (!res.ok) throw new Error()
       const updated = await res.json()
-      const { syncAction, ...record } = updated
+      const { syncAction, syncDetail, syncReason, ...record } = updated
       setTxs((prev) => prev.map((t) => (t.id === tx.id ? record : t)))
 
       if (syncAction === "DEPOSITED") {
@@ -307,11 +320,17 @@ export default function TransactionsPage() {
         toast.info(`ยกเลิกแล้ว + ถอนคืนจากกระปุกออม ฿${tx.amount.toLocaleString()}`)
         fetchLinkTargets()
       } else if (syncAction === "DEBT_PAID") {
-        toast.success(`จ่ายแล้ว + ตัดยอดหนี้ ฿${tx.amount.toLocaleString()} อัตโนมัติ`)
+        toast.success(
+          syncDetail
+            ? `ตัดยอด ${syncDetail.debtName || "หนี้"} แล้ว · ต้น ฿${Number(syncDetail.principalPaid ?? 0).toLocaleString()} / ดอก ฿${Number(syncDetail.interestPaid ?? 0).toLocaleString()} (คงเหลือ ฿${Number(syncDetail.nextBalance ?? 0).toLocaleString()})`
+            : `จ่ายแล้ว + ตัดยอดหนี้ ฿${tx.amount.toLocaleString()} อัตโนมัติ`
+        )
         fetchLinkTargets()
       } else if (syncAction === "DEBT_REVERSED") {
-        toast.info(`ยกเลิกแล้ว + คืนยอดหนี้ ฿${tx.amount.toLocaleString()}`)
+        toast.info(`ยกเลิกแล้ว + คืนยอดหนี้เรียบร้อย`)
         fetchLinkTargets()
+      } else if (syncReason) {
+        toast.warning(`ติ๊กสถานะแล้ว แต่ยังไม่ได้ตัดยอดหนี้: ${syncReason}`)
       } else {
         toast.success(
           nextVal
