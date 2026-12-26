@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react"
 import { usePathname } from "next/navigation"
-import { Lock, Loader2, Eye, EyeOff, ShieldCheck, KeyRound } from "lucide-react"
+import { Lock, Loader2, Eye, EyeOff, ShieldCheck, KeyRound, Delete, Keyboard } from "lucide-react"
 
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000 // 5 minutes
 const SESSION_KEY = "app_unlocked"
@@ -21,6 +21,7 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
   // Set password mode (when user has no password yet)
   const [noPassword, setNoPassword] = useState(false)
   const [confirmPassword, setConfirmPassword] = useState("")
+  const [useTextInput, setUseTextInput] = useState(false)
 
   const idleTimer = useRef<any>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -154,6 +155,24 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => setShake(false), 600)
   }
 
+  const handleDigit = (digit: string) => {
+    if (loading || password.length >= 12) return
+    setPassword((prev) => prev + digit)
+    setError("")
+  }
+
+  const handleBackspace = () => {
+    if (loading) return
+    setPassword((prev) => prev.slice(0, -1))
+    setError("")
+  }
+
+  const handleClearPin = () => {
+    if (loading) return
+    setPassword("")
+    setError("")
+  }
+
   // Don't render lock on public paths
   if (isPublicPath) return <>{children}</>
 
@@ -220,65 +239,167 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
               </div>
             </div>
 
-            {/* Password form */}
+            {/* Password / Numeric PIN form */}
             <form onSubmit={handleUnlock} className="space-y-4">
-              <div className="space-y-3">
-                {/* Password input */}
-                <div className="relative">
-                  <input
-                    ref={inputRef}
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => { setPassword(e.target.value); setError("") }}
-                    placeholder={noPassword ? "ตั้งรหัสผ่านใหม่..." : "รหัสผ่าน..."}
-                    autoFocus
-                    className="w-full px-4 py-3.5 pr-12 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/30 transition-all text-base"
-                  />
+              {!noPassword && !useTextInput ? (
+                <div className="space-y-4">
+                  {/* PIN Dot Indicators */}
+                  <div className="flex min-h-[36px] items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-2">
+                    {password.length === 0 ? (
+                      <span className="text-xs text-white/40">กดตัวเลข PIN เพื่อปลดล็อก</span>
+                    ) : (
+                      Array.from({ length: password.length }).map((_, i) => (
+                        <span
+                          key={i}
+                          className="h-3.5 w-3.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)] transition-all"
+                        />
+                      ))
+                    )}
+                  </div>
+
+                  {/* Error message */}
+                  {error && (
+                    <p className="text-center text-sm font-medium text-red-400 animate-in fade-in duration-200">
+                      {error}
+                    </p>
+                  )}
+
+                  {/* Numeric Keypad Grid */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleDigit(d)}
+                        className="flex h-14 touch-manipulation select-none items-center justify-center rounded-2xl border border-white/10 bg-white/10 text-xl font-bold text-white transition active:scale-95 active:bg-emerald-500/30 hover:bg-white/15"
+                      >
+                        {d}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={loading || !password}
+                      onClick={handleClearPin}
+                      className="flex h-14 touch-manipulation select-none items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-xs font-semibold text-white/70 transition active:scale-95 hover:bg-white/10 disabled:opacity-40"
+                    >
+                      ล้าง
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleDigit("0")}
+                      className="flex h-14 touch-manipulation select-none items-center justify-center rounded-2xl border border-white/10 bg-white/10 text-xl font-bold text-white transition active:scale-95 active:bg-emerald-500/30 hover:bg-white/15"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="ลบตัวเลข"
+                      disabled={loading || !password}
+                      onClick={handleBackspace}
+                      className="flex h-14 touch-manipulation select-none items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white/80 transition active:scale-95 hover:bg-white/10 disabled:opacity-40"
+                    >
+                      <Delete className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  {/* Submit button */}
+                  <button
+                    type="submit"
+                    disabled={loading || !password.trim()}
+                    className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 disabled:from-emerald-500/40 disabled:to-teal-500/40 text-white font-semibold rounded-xl transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
+                  >
+                    {loading ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      <>
+                        <ShieldCheck className="h-5 w-5" />
+                        ปลดล็อก
+                      </>
+                    )}
+                  </button>
+
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70 transition-colors"
+                    onClick={() => setUseTextInput(true)}
+                    className="flex w-full items-center justify-center gap-1.5 text-xs text-white/50 hover:text-white/80"
                   >
-                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    <Keyboard className="h-3.5 w-3.5" />
+                    ใช้คีย์บอร์ดพิมพ์ (กรณีตั้ง PIN มีตัวอักษร)
                   </button>
                 </div>
+              ) : (
+                <>
+                  <div className="space-y-3">
+                    {/* Password input */}
+                    <div className="relative">
+                      <input
+                        ref={inputRef}
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(e) => { setPassword(e.target.value); setError("") }}
+                        placeholder={noPassword ? "ตั้งรหัสผ่าน/PIN ใหม่..." : "รหัสผ่าน/PIN..."}
+                        autoFocus
+                        className="w-full px-4 py-3.5 pr-12 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/30 transition-all text-base"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70 transition-colors"
+                      >
+                        {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                      </button>
+                    </div>
 
-                {/* Confirm password (only in set password mode) */}
-                {noPassword && (
-                  <div className="relative">
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      value={confirmPassword}
-                      onChange={(e) => { setConfirmPassword(e.target.value); setError("") }}
-                      placeholder="ยืนยันรหัสผ่าน..."
-                      className="w-full px-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/30 transition-all text-base"
-                    />
+                    {/* Confirm password (only in set password mode) */}
+                    {noPassword && (
+                      <div className="relative">
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          value={confirmPassword}
+                          onChange={(e) => { setConfirmPassword(e.target.value); setError("") }}
+                          placeholder="ยืนยันรหัสผ่าน/PIN..."
+                          className="w-full px-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/30 transition-all text-base"
+                        />
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
 
-              {/* Error message */}
-              {error && (
-                <p className="text-red-400 text-sm text-center font-medium animate-in fade-in duration-200">
-                  {error}
-                </p>
+                  {/* Error message */}
+                  {error && (
+                    <p className="text-red-400 text-sm text-center font-medium animate-in fade-in duration-200">
+                      {error}
+                    </p>
+                  )}
+
+                  {/* Submit button */}
+                  <button
+                    type="submit"
+                    disabled={loading || !password.trim()}
+                    className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 disabled:from-emerald-500/50 disabled:to-teal-500/50 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 disabled:shadow-none flex items-center justify-center gap-2"
+                  >
+                    {loading ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      <>
+                        <ShieldCheck className="h-5 w-5" />
+                        {noPassword ? "ตั้งรหัสผ่านและเข้าใช้งาน" : "ปลดล็อก"}
+                      </>
+                    )}
+                  </button>
+
+                  {!noPassword && (
+                    <button
+                      type="button"
+                      onClick={() => setUseTextInput(false)}
+                      className="flex w-full items-center justify-center gap-1.5 text-xs text-white/50 hover:text-white/80"
+                    >
+                      กลับไปใช้แป้นตัวเลข
+                    </button>
+                  )}
+                </>
               )}
-
-              {/* Submit button */}
-              <button
-                type="submit"
-                disabled={loading || !password.trim()}
-                className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 disabled:from-emerald-500/50 disabled:to-teal-500/50 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 disabled:shadow-none flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                ) : (
-                  <>
-                    <ShieldCheck className="h-5 w-5" />
-                    {noPassword ? "ตั้งรหัสผ่านและเข้าใช้งาน" : "ปลดล็อก"}
-                  </>
-                )}
-              </button>
             </form>
 
             {/* Footer */}

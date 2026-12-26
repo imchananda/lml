@@ -19,12 +19,13 @@ export function HealthAnalyticsTab({
   onChangeDays,
 }: {
   mgmt: any
-  days: 7 | 30 | 90
-  onChangeDays: (d: 7 | 30 | 90) => void
+  days: number
+  onChangeDays: (d: number) => void
 }) {
   if (!mgmt) return null
   const an = mgmt.analytics || {}
   const trends: any[] = mgmt.trends || []
+  const correlations: any[] = an.correlations || []
 
   return (
     <div className="space-y-4">
@@ -38,8 +39,8 @@ export function HealthAnalyticsTab({
             แสดงความสัมพันธ์จากข้อมูลที่บันทึกไว้จริง ไม่สรุปเป็นเหตุและผลหรือการวินิจฉัยโรค
           </p>
         </div>
-        <div className="flex gap-1.5">
-          {([7, 30, 90] as const).map((d) => (
+        <div className="flex flex-wrap gap-1.5">
+          {[7, 14, 30, 90, 180, 365].map((d) => (
             <button
               key={d}
               type="button"
@@ -134,6 +135,30 @@ export function HealthAnalyticsTab({
           </ResponsiveContainer>
         </CardContent>
       </Card>
+
+      {/* Correlation Analysis Cards (with sample size n & Insufficient Data) */}
+      {correlations.length > 0 && (
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {correlations.map((c) => (
+            <div key={c.key} className="rounded-2xl border border-border/60 bg-card/90 p-3.5 text-xs shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-foreground">{c.label}</p>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                    c.status === "OK"
+                      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  {c.status === "OK" ? `n = ${c.sampleCount}` : `ข้อมูลไม่พอ (n = ${c.sampleCount})`}
+                </span>
+              </div>
+              <p className="mt-1 text-muted-foreground">{c.summary}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <p className="rounded-xl border border-border/50 bg-muted/30 px-3.5 py-2 text-[11px] text-muted-foreground">
         {mgmt.disclaimer}

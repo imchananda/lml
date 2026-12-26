@@ -21,6 +21,10 @@ import { HealthSymptomsTab } from "@/components/health/management/HealthSymptoms
 import { HealthMedicationTab } from "@/components/health/management/HealthMedicationTab"
 import { HealthCheckupTab } from "@/components/health/management/HealthCheckupTab"
 import { HealthAnalyticsTab } from "@/components/health/management/HealthAnalyticsTab"
+import { HealthTimelineCard } from "@/components/health/management/HealthTimelineCard"
+import { HealthWorkoutProgramsPanel } from "@/components/health/management/HealthWorkoutProgramsPanel"
+import { HealthMealPlannerPanel } from "@/components/health/management/HealthMealPlannerPanel"
+import { HealthCalendarPanel } from "@/components/health/management/HealthCalendarPanel"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
@@ -38,7 +42,7 @@ const HEALTH_TABS = [
 export default function HealthDashboard() {
   const [data, setData] = useState<any>(null)
   const [mgmt, setMgmt] = useState<any>(null)
-  const [mgmtDays, setMgmtDays] = useState<7 | 30 | 90>(7)
+  const [mgmtDays, setMgmtDays] = useState<number>(7)
   const [activeTab, setActiveTab] = useState<string>("overview")
   const [settingUp, setSettingUp] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -226,7 +230,12 @@ export default function HealthDashboard() {
       </div>
 
       {activeTab === "daily" && (
-        <HealthDailyTab onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
+        <div className="space-y-4">
+          <HealthTimelineCard onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
+          <HealthMealPlannerPanel onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
+          <HealthWorkoutProgramsPanel onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
+          <HealthDailyTab onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
+        </div>
       )}
 
       {activeTab === "symptoms" && (
@@ -242,11 +251,14 @@ export default function HealthDashboard() {
       )}
 
       {activeTab === "analytics" && (
-        <HealthAnalyticsTab
-          mgmt={mgmt}
-          days={mgmtDays}
-          onChangeDays={(d) => { setMgmtDays(d); fetchMgmt(d) }}
-        />
+        <div className="space-y-4">
+          <HealthCalendarPanel />
+          <HealthAnalyticsTab
+            mgmt={mgmt}
+            days={mgmtDays}
+            onChangeDays={(d) => { setMgmtDays(d); fetchMgmt(d) }}
+          />
+        </div>
       )}
 
       {activeTab === "overview" && (

@@ -112,7 +112,10 @@ export default async function HomeHubPage() {
 
     // 2. Health
     prisma.bodyMetric.findFirst({ where: { userId }, orderBy: { date: "desc" } }),
-    prisma.healthProfile.findFirst({ where: { userId } }),
+    prisma.healthProfile.findFirst({
+      where: { userId },
+      select: { heightCm: true },
+    }),
     prisma.calorieLog.aggregate({
       _sum: { calories: true },
       where: { userId, date: { gte: todayStart, lte: todayEnd } },

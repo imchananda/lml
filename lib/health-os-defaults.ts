@@ -1,0 +1,183 @@
+/**
+ * Starter templates for Personal Health OS.
+ * Only seeded after explicit authenticated user action — never exposed publicly.
+ */
+
+export const OS_TIMELINE_TEMPLATES = [
+  { scheduledTime: "05:15", endTime: null, title: "ตื่นนอน ชั่งน้ำหนัก ดื่มน้ำ 250 ml กิน Probiotic ยืดเหยียด", dayType: "ALL", isConditional: false, autoSyncKey: "SLEEP_LOG", sortOrder: 1 },
+  { scheduledTime: "05:30", endTime: null, title: "เดินทางไปทำงาน", dayType: "WORKDAY", isConditional: false, autoSyncKey: null, sortOrder: 2 },
+  { scheduledTime: "06:30", endTime: "07:45", title: "พักผ่อนหรืองีบในรถที่จอดอย่างปลอดภัย", dayType: "WORKDAY", isConditional: true, autoSyncKey: null, sortOrder: 3 },
+  { scheduledTime: "07:45", endTime: null, title: "อาหารเช้า ดื่มน้ำ 250 ml กิน Vitamin B Complex, Astaxanthin และ Daflon", dayType: "ALL", isConditional: false, autoSyncKey: "BREAKFAST", sortOrder: 4 },
+  { scheduledTime: "08:15", endTime: null, title: "ฝึกขับถ่ายโดยไม่ฝืนเบ่ง และบันทึกอาการหากขับถ่าย", dayType: "ALL", isConditional: false, autoSyncKey: "SYMPTOM_LOG", sortOrder: 5 },
+  { scheduledTime: "08:30", endTime: null, title: "เริ่มงาน ลุกเปลี่ยนอิริยาบถทุก 30–60 นาที", dayType: "WORKDAY", isConditional: false, autoSyncKey: null, sortOrder: 6 },
+  { scheduledTime: "09:30", endTime: null, title: "ดื่มน้ำ 250 ml และลุกเดิน", dayType: "ALL", isConditional: false, autoSyncKey: null, sortOrder: 7 },
+  { scheduledTime: "11:00", endTime: null, title: "ดื่มน้ำ 250 ml", dayType: "ALL", isConditional: false, autoSyncKey: null, sortOrder: 8 },
+  { scheduledTime: "12:00", endTime: null, title: "อาหารกลางวัน ดื่มน้ำ 250 ml", dayType: "ALL", isConditional: false, autoSyncKey: "LUNCH", sortOrder: 9 },
+  { scheduledTime: "12:30", endTime: null, title: "เดินเบา ๆ 10–15 นาที", dayType: "ALL", isConditional: false, autoSyncKey: null, sortOrder: 10 },
+  { scheduledTime: "14:00", endTime: null, title: "ดื่มน้ำ 250 ml และคลายกล้ามเนื้อหลัง", dayType: "ALL", isConditional: false, autoSyncKey: null, sortOrder: 11 },
+  { scheduledTime: "15:00", endTime: null, title: "Healthy Snack ตามความหิว", dayType: "ALL", isConditional: true, autoSyncKey: null, sortOrder: 12 },
+  { scheduledTime: "16:00", endTime: null, title: "ดื่มน้ำ 250 ml", dayType: "ALL", isConditional: false, autoSyncKey: "WATER_TARGET", sortOrder: 13 },
+  { scheduledTime: "17:30", endTime: "18:00", title: "อาหารเย็นและ Daflon 1000 mg", dayType: "ALL", isConditional: false, autoSyncKey: "DINNER", sortOrder: 14 },
+  { scheduledTime: "18:30", endTime: null, title: "เดินทางกลับบ้าน", dayType: "WORKDAY", isConditional: false, autoSyncKey: null, sortOrder: 15 },
+  { scheduledTime: "20:00", endTime: null, title: "Mucilin SF ตามแผนแพทย์ (ยืนยันเวลากับเภสัชกร และดื่มน้ำตามฉลาก)", dayType: "ALL", isConditional: true, autoSyncKey: null, sortOrder: 16 },
+  { scheduledTime: "20:15", endTime: "20:40", title: "Home Workout ตามโปรแกรมและความพร้อมของร่างกาย", dayType: "ALL", isConditional: true, autoSyncKey: "WORKOUT", sortOrder: 17 },
+  { scheduledTime: "20:40", endTime: "21:00", title: "อาบน้ำ พักฟื้น แช่ก้นในน้ำอุ่นหากมีอาการ", dayType: "ALL", isConditional: true, autoSyncKey: null, sortOrder: 18 },
+  { scheduledTime: "21:00", endTime: null, title: "Daily Health Review บันทึกอาการและสรุปกิจกรรม", dayType: "ALL", isConditional: false, autoSyncKey: null, sortOrder: 19 },
+  { scheduledTime: "21:30", endTime: null, title: "เตรียมเข้านอน", dayType: "ALL", isConditional: false, autoSyncKey: null, sortOrder: 20 },
+  { scheduledTime: "22:00", endTime: null, title: "Duphalac ตามแพทย์สั่ง และเข้านอน", dayType: "ALL", isConditional: false, autoSyncKey: null, sortOrder: 21 },
+]
+
+export const OS_MED_AND_SUPPLEMENT_TEMPLATES = [
+  {
+    name: "Probiotic",
+    itemType: "SUPPLEMENT",
+    dosage: 1,
+    unit: "แคปซูล/ซอง",
+    scheduleType: "SCHEDULED",
+    timesJson: ["05:15"],
+    instructions: "รับประทานตามฉลากหลังตื่นนอน",
+    precautionNote: "ดูคำแนะนำเฉพาะบนฉลากผลิตภัณฑ์",
+  },
+  {
+    name: "Vitamin B Complex",
+    itemType: "SUPPLEMENT",
+    dosage: 1,
+    unit: "เม็ด",
+    scheduleType: "SCHEDULED",
+    timesJson: ["07:45"],
+    instructions: "รับประทานตามฉลากพร้อมอาหารเช้า",
+    precautionNote: "ไม่รับประทานเกินขนาดที่ระบุบนฉลาก",
+  },
+  {
+    name: "Astaxanthin",
+    itemType: "SUPPLEMENT",
+    dosage: 1,
+    unit: "แคปซูล",
+    scheduleType: "SCHEDULED",
+    timesJson: ["07:45"],
+    instructions: "รับประทานตามฉลากพร้อมอาหารเช้า",
+    precautionNote: "ดูคำแนะนำเฉพาะบนฉลากผลิตภัณฑ์",
+  },
+  {
+    name: "Daflon",
+    itemType: "MEDICATION",
+    dosage: 1000,
+    unit: "mg",
+    scheduleType: "SCHEDULED",
+    timesJson: ["07:45", "17:30"],
+    instructions: "ครั้งละ 1 เม็ด วันละ 2 ครั้ง เช้าและเย็น",
+    precautionNote: "รับประทานตามแผนแพทย์สั่ง ไม่ปรับขนาดยาเอง",
+  },
+  {
+    name: "Mucilin SF",
+    itemType: "MEDICATION",
+    dosage: 1,
+    unit: "ซอง",
+    scheduleType: "PRN",
+    timesJson: ["20:00"],
+    instructions: "ครั้งละ 1 ซอง ตามแผนแพทย์ และดื่มน้ำตามฉลาก",
+    precautionNote: "ยืนยันเวลาและระยะห่างจากยาอื่นอย่างน้อย 2 ชั่วโมงกับเภสัชกร",
+  },
+  {
+    name: "Duphalac",
+    itemType: "MEDICATION",
+    dosage: 30,
+    unit: "ml",
+    scheduleType: "SCHEDULED",
+    timesJson: ["22:00"],
+    instructions: "ครั้งละ 30 ml ก่อนนอน ตามแพทย์สั่ง",
+    precautionNote: "หากไม่ขับถ่ายหลังเริ่มใช้ 2–3 วัน ให้ติดต่อแพทย์หรือเภสัชกร",
+  },
+]
+
+export const OS_FOOD_LIBRARY_DEFAULTS = [
+  // Breakfast
+  { name: "ข้าวกล้องอกไก่ไข่ต้ม", categoryGroup: "7-Eleven", mealType: "BREAKFAST", calories: 420, proteinG: 34, carbsG: 48, fatG: 9, fiberG: 4, sodiumMg: 650, isEstimate: true },
+  { name: "ขนมปังโฮลวีตไข่ต้มนมจืด", categoryGroup: "7-Eleven", mealType: "BREAKFAST", calories: 380, proteinG: 20, carbsG: 46, fatG: 12, fiberG: 5, sodiumMg: 480, isEstimate: true },
+  { name: "โจ๊กหมูใส่ไข่", categoryGroup: "อาหารทำเอง", mealType: "BREAKFAST", calories: 350, proteinG: 18, carbsG: 48, fatG: 9, fiberG: 1.5, sodiumMg: 780, isEstimate: true },
+  { name: "ข้าวต้มปลา", categoryGroup: "อาหารทำเอง", mealType: "BREAKFAST", calories: 310, proteinG: 24, carbsG: 42, fatG: 4, fiberG: 1, sodiumMg: 690, isEstimate: true },
+  { name: "แซนด์วิชทูน่า", categoryGroup: "7-Eleven", mealType: "BREAKFAST", calories: 330, proteinG: 18, carbsG: 35, fatG: 12, fiberG: 2, sodiumMg: 520, isEstimate: true },
+  { name: "ข้าวโอ๊ตนมจืด", categoryGroup: "อาหารทำเอง", mealType: "BREAKFAST", calories: 300, proteinG: 14, carbsG: 42, fatG: 8, fiberG: 5, sodiumMg: 120, isEstimate: true },
+  // Lunch
+  { name: "กะเพราไก่ไม่เผ็ด", categoryGroup: "ร้านอาหารตามสั่ง", mealType: "LUNCH", calories: 520, proteinG: 30, carbsG: 62, fatG: 16, fiberG: 2, sodiumMg: 890, isEstimate: true },
+  { name: "ไก่กระเทียมน้ำมันน้อย", categoryGroup: "ร้านอาหารตามสั่ง", mealType: "LUNCH", calories: 480, proteinG: 32, carbsG: 60, fatG: 12, fiberG: 1.5, sodiumMg: 760, isEstimate: true },
+  { name: "ข้าวผัดผักรวมไก่", categoryGroup: "ร้านอาหารตามสั่ง", mealType: "LUNCH", calories: 510, proteinG: 26, carbsG: 66, fatG: 15, fiberG: 3.5, sodiumMg: 820, isEstimate: true },
+  { name: "ข้าวผัดบรอกโคลีกุ้ง", categoryGroup: "ร้านอาหารตามสั่ง", mealType: "LUNCH", calories: 470, proteinG: 24, carbsG: 62, fatG: 13, fiberG: 4, sodiumMg: 740, isEstimate: true },
+  { name: "ข้าวมันไก่ไม่หนัง", categoryGroup: "ร้านอาหารตามสั่ง", mealType: "LUNCH", calories: 490, proteinG: 28, carbsG: 60, fatG: 14, fiberG: 1, sodiumMg: 750, isEstimate: true },
+  { name: "ก๋วยเตี๋ยวน้ำใส", categoryGroup: "ร้านก๋วยเตี๋ยว", mealType: "LUNCH", calories: 360, proteinG: 22, carbsG: 48, fatG: 8, fiberG: 2.5, sodiumMg: 980, isEstimate: true },
+  { name: "เกาเหลาและข้าว", categoryGroup: "ร้านก๋วยเตี๋ยว", mealType: "LUNCH", calories: 410, proteinG: 26, carbsG: 52, fatG: 10, fiberG: 3, sodiumMg: 940, isEstimate: true },
+  // Dinner
+  { name: "สุกี้น้ำไก่", categoryGroup: "ร้านอาหารตามสั่ง", mealType: "DINNER", calories: 340, proteinG: 26, carbsG: 40, fatG: 8, fiberG: 4.5, sodiumMg: 860, isEstimate: true },
+  { name: "สุกี้น้ำทะเล", categoryGroup: "ร้านอาหารตามสั่ง", mealType: "DINNER", calories: 320, proteinG: 24, carbsG: 38, fatG: 7, fiberG: 4.5, sodiumMg: 880, isEstimate: true },
+  { name: "ข้าวต้มปลา (เย็น)", categoryGroup: "อาหารทำเอง", mealType: "DINNER", calories: 300, proteinG: 24, carbsG: 40, fatG: 4, fiberG: 1, sodiumMg: 650, isEstimate: true },
+  { name: "แกงจืดเต้าหู้หมูสับและข้าว", categoryGroup: "อาหารทำเอง", mealType: "DINNER", calories: 390, proteinG: 24, carbsG: 50, fatG: 10, fiberG: 3, sodiumMg: 780, isEstimate: true },
+  { name: "ข้าวกล้องอกไก่ผักลวก", categoryGroup: "อาหารทำเอง", mealType: "DINNER", calories: 380, proteinG: 34, carbsG: 44, fatG: 6, fiberG: 5.5, sodiumMg: 420, isEstimate: true },
+  { name: "ข้าวปลานึ่งผักต้ม", categoryGroup: "อาหารทำเอง", mealType: "DINNER", calories: 360, proteinG: 30, carbsG: 44, fatG: 6, fiberG: 5, sodiumMg: 450, isEstimate: true },
+  // Snack
+  { name: "มะละกอ", categoryGroup: "อาหารว่าง", mealType: "SNACK", calories: 65, proteinG: 1, carbsG: 16, fatG: 0.3, fiberG: 3, sodiumMg: 5, isEstimate: true },
+  { name: "แก้วมังกร", categoryGroup: "อาหารว่าง", mealType: "SNACK", calories: 90, proteinG: 1.5, carbsG: 20, fatG: 0.5, fiberG: 4.5, sodiumMg: 5, isEstimate: true },
+  { name: "กล้วย", categoryGroup: "อาหารว่าง", mealType: "SNACK", calories: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4, fiberG: 3, sodiumMg: 1, isEstimate: true },
+  { name: "ฝรั่ง", categoryGroup: "อาหารว่าง", mealType: "SNACK", calories: 70, proteinG: 2.5, carbsG: 15, fatG: 0.9, fiberG: 5.4, sodiumMg: 2, isEstimate: true },
+  { name: "นมจืด", categoryGroup: "7-Eleven", mealType: "SNACK", calories: 130, proteinG: 7, carbsG: 10, fatG: 7, fiberG: 0, sodiumMg: 100, isEstimate: true },
+  { name: "โยเกิร์ตรสธรรมชาติ", categoryGroup: "7-Eleven", mealType: "SNACK", calories: 110, proteinG: 6, carbsG: 12, fatG: 4, fiberG: 0, sodiumMg: 75, isEstimate: true },
+  { name: "อัลมอนด์ (1 กำมือเล็ก)", categoryGroup: "อาหารว่าง", mealType: "SNACK", calories: 160, proteinG: 6, carbsG: 6, fatG: 14, fiberG: 3.5, sodiumMg: 2, isEstimate: true },
+]
+
+export const OS_WORKOUT_PROGRAMS = [
+  {
+    code: "A",
+    name: "Program A — Full Body",
+    description: "เสริมความแข็งแรงทั้งตัวแบบปลอดภัยต่อหลังและสะโพก (จันทร์ / พุธ / ศุกร์)",
+    dayOfWeek: [1, 3, 5],
+    rounds: 2,
+    estMinutes: 25,
+    exercises: [
+      { name: "Chair Squat", sets: 2, reps: "10", restSec: 45, instructions: "ยืนหน้าเก้าอี้ ย่อตัวแตะเก้าอี้แล้วดันขึ้นช้า ๆ", sortOrder: 1 },
+      { name: "Wall Push-up", sets: 2, reps: "12", restSec: 45, instructions: "วางมือบนผนังระดับอก งอข้อศอกเข้าหาผนังแล้วดันกลับ", sortOrder: 2 },
+      { name: "Standing Side Leg Raise", sets: 2, reps: "10/ข้าง", restSec: 45, instructions: "จับเก้าอี้ทรงตัว ยกขาออกด้านข้างช้า ๆ", sortOrder: 3 },
+      { name: "Calf Raise", sets: 2, reps: "15", restSec: 30, instructions: "เขย่งปลายเท้าขึ้นช้า ๆ ค้าง 1 วินาทีแล้ววางลง", sortOrder: 4 },
+      { name: "Standing Hip Extension", sets: 2, reps: "10/ข้าง", restSec: 45, instructions: "เหยียดขาไปด้านหลังช้า ๆ โดยไม่แอ่นหลังล่าง", sortOrder: 5 },
+      { name: "Shoulder Blade Squeeze", sets: 2, reps: "12", restSec: 30, instructions: "ดึงสะบักเข้าหากัน ค้าง 2 วินาที คลายท่า", sortOrder: 6 },
+    ],
+  },
+  {
+    code: "B",
+    name: "Program B — Low Impact Cardio",
+    description: "คาร์ดิโอแรงกระแทกต่ำ ทำ 2–4 รอบ (อังคาร / เสาร์)",
+    dayOfWeek: [2, 6],
+    rounds: 3,
+    estMinutes: 20,
+    exercises: [
+      { name: "March in Place", durationSec: 60, restSec: 0, instructions: "เดินย่ำอยู่กับที่ แกว่งแขนสบาย ๆ", sortOrder: 1 },
+      { name: "Side Step", durationSec: 60, restSec: 0, instructions: "ก้าวสลับซ้าย-ขวาต่อเนื่อง", sortOrder: 2 },
+      { name: "Heel Tap", durationSec: 60, restSec: 0, instructions: "แตะส้นเท้าไปด้านหน้าสลับซ้าย-ขวา", sortOrder: 3 },
+      { name: "Low Knee Lift", durationSec: 60, restSec: 0, instructions: "ยกเข่าระดับต่ำ-ปานกลางสลับข้าง", sortOrder: 4 },
+      { name: "Standing Punch", durationSec: 60, restSec: 60, instructions: "ต่อยลมสลับซ้าย-ขวาเบา ๆ แล้วพัก 60 วินาที", sortOrder: 5 },
+    ],
+  },
+  {
+    code: "C",
+    name: "Program C — Stretch & Recovery",
+    description: "ยืดเหยียดคลายหลัง สะโพก และฟื้นฟูร่างกาย (พฤหัสบดี / อาทิตย์)",
+    dayOfWeek: [4, 0],
+    rounds: 1,
+    estMinutes: 15,
+    exercises: [
+      { name: "Seated Figure 4 Stretch", durationSec: 45, restSec: 15, instructions: "นั่งไขว้ขาเป็นเลข 4 ค่อย ๆ โน้มตัวไปด้านหน้าเล็กน้อย", sortOrder: 1 },
+      { name: "Standing Hip Flexor Stretch", durationSec: 45, restSec: 15, instructions: "ก้าวขาไปด้านหลัง ยืดหน้าขาเบา ๆ สลับข้าง", sortOrder: 2 },
+      { name: "Hamstring Stretch", durationSec: 45, restSec: 15, instructions: "วางส้นเท้าด้านหน้า ก้มเล็กน้อยหลังตรง", sortOrder: 3 },
+      { name: "Calf Stretch", durationSec: 45, restSec: 15, instructions: "ดันผนังเบา ๆ ยืดน่องด้านหลังสลับข้าง", sortOrder: 4 },
+      { name: "Gentle Walking", durationSec: 300, restSec: 0, instructions: "เดินผ่อนคลายรอบบ้าน 5 นาที", sortOrder: 5 },
+    ],
+  },
+]
+
+export const WEEKLY_WORKOUT_SCHEDULE: Record<number, { label: string; code: string }> = {
+  1: { label: "จันทร์ — Full Body", code: "A" },
+  2: { label: "อังคาร — Low Impact Cardio", code: "B" },
+  3: { label: "พุธ — Full Body + Hip", code: "A" },
+  4: { label: "พฤหัสบดี — Stretch & Recovery", code: "C" },
+  5: { label: "ศุกร์ — Full Body", code: "A" },
+  6: { label: "เสาร์ — Low Impact Cardio", code: "B" },
+  0: { label: "อาทิตย์ — Active Recovery", code: "C" },
+}

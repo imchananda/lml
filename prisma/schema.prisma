@@ -55,6 +55,8 @@ model User {
   medicalRecords            MedicalRecord[]
   medicalAppointments       MedicalAppointment[]
   healthAlertRules          HealthAlertRule[]
+  mealPlanEntries           MealPlanEntry[]
+  workoutPrograms           WorkoutProgram[]
 
   // Study Module (NEW)
   studyExams        StudyExam[]
@@ -492,9 +494,19 @@ model HealthProfile {
   heightCm         Float         // ส่วนสูง (cm)
   gender           Gender        @default(MALE)
   activityLevel    ActivityLevel @default(MODERATE)
+  targetWeightKg   Float?        @default(55)
+  calorieMin       Int?          @default(1500)
+  calorieMax       Int?          @default(1700)
+  proteinMinG      Int?          @default(80)
+  proteinMaxG      Int?          @default(100)
+  fiberMinG        Int?          @default(25)
+  fiberMaxG        Int?          @default(30)
   waterGoalMl      Int           @default(2000)
   waterLimitMl     Int?          // ข้อจำกัดการดื่มน้ำตามคำแนะนำแพทย์ (ถ้ามี)
   sleepGoalMinutes Int           @default(450) // 7.5 ชั่วโมง
+  workoutGoalMin   Int?          @default(15)
+  workoutGoalMax   Int?          @default(30)
+  stepsGoal        Int?          @default(6000)
   wakeTime         String?       @default("05:15")
   currentBedtime   String?       @default("00:00")
   targetBedtime    String?       @default("22:00")
@@ -553,11 +565,16 @@ model CalorieLog {
   id              String    @id @default(cuid())
   date            DateTime  @default(now())
   mealType        MealType  // BREAKFAST, LUNCH, DINNER, SNACK
+  mealTime        String?   // "07:45"
   foodName        String    // ชื่ออาหาร
   calories        Int       // kcal
   proteinG        Float?    // โปรตีน (g)
   carbsG          Float?    // คาร์บ (g)
   fatG            Float?    // ไขมัน (g)
+  fiberG          Float?    // ใยอาหาร (g)
+  sodiumMg        Float?    // โซเดียม (mg)
+  isEstimate      Boolean   @default(true)
+  isTrigger       Boolean   @default(false)
   note            String?
   createdAt       DateTime  @default(now())
 
@@ -578,6 +595,11 @@ model WorkoutLog {
   sets            Int?         // จำนวนเซ็ต
   reps            Int?         // จำนวนครั้ง
   weightKg        Float?       // น้ำหนักที่ยก (kg)
+  programId       String?
+  painBefore      Int?         // 0-10
+  painAfter       Int?         // 0-10
+  effortLevel     Int?         // 1-5
+  recoveryStatus  String?      // GOOD | TIRED | SKIPPED
   note            String?
   createdAt       DateTime     @default(now())
 
@@ -666,6 +688,10 @@ model HealthChecklistTemplate {
   id            String   @id @default(cuid())
   title         String
   scheduledTime String?  // เช่น "05:15"
+  endTime       String?  // เช่น "07:45"
+  dayType       String   @default("ALL") // ALL | WORKDAY | HOLIDAY
+  isConditional Boolean  @default(false) // กิจกรรมตามอาการ/เงื่อนไข
+  autoSyncKey   String?  // WATER_TARGET | BREAKFAST | MED_MORNING | WORKOUT | SLEEP_LOG | SYMPTOM_LOG
   sortOrder     Int      @default(0)
   isActive      Boolean  @default(true)
   isDaily       Boolean  @default(true)
@@ -738,20 +764,26 @@ model SleepLog {
 }
 
 model Medication {
-  id             String    @id @default(cuid())
-  name           String
-  dosage         Float
-  unit           String    // mg, ml, ซอง, เม็ด
-  scheduleType   String    @default("SCHEDULED") // SCHEDULED | PRN
-  timesJson      Json?     // เช่น ["06:00", "18:30"]
-  instructions   String?
-  precautionNote String?   // เช่น เว้นจากยาอื่นอย่างน้อย 2 ชั่วโมง
-  startDate      DateTime?
-  endDate        DateTime?
-  isActive       Boolean   @default(true)
-  labelImageUrl  String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id                String    @id @default(cuid())
+  name              String
+  itemType          String    @default("MEDICATION") // MEDICATION | SUPPLEMENT
+  brand             String?
+  dosage            Float
+  unit              String    // mg, ml, ซอง, เม็ด
+  activeIngredients String?
+  scheduleType      String    @default("SCHEDULED") // SCHEDULED | PRN
+  timesJson         Json?     // เช่น ["06:00", "18:30"]
+  instructions      String?
+  precautionNote    String?   // เช่น เว้นจากยาอื่นอย่างน้อย 2 ชั่วโมง
+  prescriber        String?
+  remainingStock    Int?
+  status            String    @default("ACTIVE") // ACTIVE | COMPLETED | PAUSED | DISCONTINUED
+  startDate         DateTime?
+  endDate           DateTime?
+  isActive          Boolean   @default(true)
+  labelImageUrl     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   userId String
   user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1059,19 +1091,81 @@ enum TodoStatus {
 }
 
 model FoodItem {
-  id        String   @id @default(cuid())
-  name      String   // ชื่ออาหาร
-  calories  Int      // แคลอรี (kcal)
-  proteinG  Float?   // โปรตีน (g)
-  carbsG    Float?   // คาร์โบไฮเดรต (g)
-  fatG      Float?   // ไขมัน (g)
-  isCustom  Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id            String   @id @default(cuid())
+  name          String   // ชื่ออาหาร
+  categoryGroup String?  // 7-Eleven | ร้านอาหารตามสั่ง | ร้านก๋วยเตี๋ยว | อาหารทำเอง | อาหารว่าง
+  mealType      String?  // BREAKFAST | LUNCH | DINNER | SNACK
+  calories      Int      // แคลอรี (kcal)
+  proteinG      Float?   // โปรตีน (g)
+  carbsG        Float?   // คาร์โบไฮเดรต (g)
+  fatG          Float?   // ไขมัน (g)
+  fiberG        Float?   // ใยอาหาร (g)
+  sodiumMg      Float?   // โซเดียม (mg)
+  isEstimate    Boolean  @default(true)
+  isFavorite    Boolean  @default(false)
+  isCustom      Boolean  @default(false)
+  createdAt     DateTime @default(now())
 
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("food_items")
+}
+
+model MealPlanEntry {
+  id         String   @id @default(cuid())
+  dateKey    String   // "YYYY-MM-DD" (Asia/Bangkok)
+  mealType   String   // BREAKFAST | LUNCH | DINNER | SNACK
+  foodItemId String?
+  foodName   String
+  servings   Float    @default(1)
+  calories   Int      @default(0)
+  note       String?
+  createdAt  DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dateKey])
+  @@map("meal_plan_entries")
+}
+
+model WorkoutProgram {
+  id          String            @id @default(cuid())
+  code        String            // A | B | C | CUSTOM_*
+  name        String
+  description String?
+  dayOfWeek   Json?             // [1, 3, 5] (0=Sun..6=Sat)
+  rounds      Int               @default(2)
+  estMinutes  Int               @default(25)
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises WorkoutExercise[]
+
+  @@index([userId])
+  @@map("workout_programs")
+}
+
+model WorkoutExercise {
+  id           String   @id @default(cuid())
+  name         String
+  sets         Int?
+  reps         String?  // "10", "10/ข้าง"
+  durationSec  Int?
+  restSec      Int?     @default(45)
+  instructions String?
+  referenceUrl String?
+  sortOrder    Int      @default(0)
+
+  programId String
+  program   WorkoutProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@index([programId])
+  @@map("workout_exercises")
 }
 
 
