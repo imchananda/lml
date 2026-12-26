@@ -1,34 +1,56 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { Suspense, useState, useEffect, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { BodyMetricForm } from "@/components/health/BodyMetricForm"
 import { MeasurementForm } from "@/components/health/MeasurementForm"
-import { Plus, Trash2, Edit2, Loader2, Scale, Ruler, Calendar as CalendarIcon, Info } from "lucide-react"
+import { HealthGoalsPanel } from "@/components/health/HealthGoalsPanel"
+import { HealthProgressPanel } from "@/components/health/HealthProgressPanel"
+import { Plus, Trash2, Edit2, Loader2, Scale, Ruler, Calendar as CalendarIcon } from "lucide-react"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 
-export default function HealthLogPage() {
-  const [activeTab, setActiveTab] = useState<"metrics" | "measurements">("metrics")
-  
-  // Data State
+const BODY_TABS = [
+  { id: "metrics", label: "น้ำหนัก" },
+  { id: "measurements", label: "สัดส่วน" },
+  { id: "goals", label: "เป้าหมาย" },
+  { id: "charts", label: "กราฟ" },
+] as const
+
+type BodyTabId = (typeof BODY_TABS)[number]["id"]
+
+function isBodyTab(v: string | null): v is BodyTabId {
+  return v === "metrics" || v === "measurements" || v === "goals" || v === "charts"
+}
+
+function HealthLogInner() {
+  const searchParams = useSearchParams()
+  const initialTab = searchParams.get("tab")
+  const [activeTab, setActiveTab] = useState<BodyTabId>(
+    isBodyTab(initialTab) ? initialTab : "metrics"
+  )
+
+  useEffect(() => {
+    const t = searchParams.get("tab")
+    if (isBodyTab(t)) setActiveTab(t)
+  }, [searchParams])
+
   const [metrics, setMetrics] = useState<any[]>([])
   const [measurements, setMeasurements] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
-  // Dialog States
   const [openMetricForm, setOpenMetricForm] = useState(false)
   const [openMeasurementForm, setOpenMeasurementForm] = useState(false)
-  
-  // Editing states
   const [editMetric, setEditMetric] = useState<any | null>(null)
   const [editMeasurement, setEditMeasurement] = useState<any | null>(null)
 
   const fetchMetrics = useCallback(async () => {
     try {
-      const res = await fetch("/api/health/metrics")
+      const res = await fetch("/api/health/metrics", { cache: "no-store" })
       if (res.ok) setMetrics(await res.json())
     } catch (e) {
       console.error(e)
@@ -37,7 +59,7 @@ export default function HealthLogPage() {
 
   const fetchMeasurements = useCallback(async () => {
     try {
-      const res = await fetch("/api/health/measurements")
+      const res = await fetch("/api/health/measurements", { cache: "no-store" })
       if (res.ok) setMeasurements(await res.json())
     } catch (e) {
       console.error(e)
@@ -79,122 +101,149 @@ export default function HealthLogPage() {
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 pb-20">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="text-3xl font-black tracking-tight text-gradient-health inline-block w-fit">
-            Body Log & Measurements ⚖️📏
-          </h2>
-          <p className="text-muted-foreground">บันทึกและติดตามการเปลี่ยนแปลงของน้ำหนัก เปอร์เซ็นต์ไขมัน และสัดส่วนร่างกาย</p>
+    <div className="mx-auto max-w-6xl space-y-4 animate-in fade-in duration-300 pb-20">
+      {/* Compact Header (1 row on mobile) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-1.5 truncate text-lg font-bold tracking-tight text-foreground sm:gap-2 sm:text-2xl">
+            <Scale className="h-5 w-5 shrink-0 text-amber-500 sm:h-6 sm:w-6" />
+            <span className="truncate">ร่างกาย</span>
+          </h1>
+          <p className="hidden text-xs text-muted-foreground sm:block">
+            น้ำหนัก สัดส่วน เป้าหมาย และกราฟวิเคราะห์ความคืบหน้า
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {activeTab === "metrics" ? (
-            <Button onClick={() => { setEditMetric(null); setOpenMetricForm(true); }} className="bg-amber-500 hover:bg-amber-600 text-white shadow-md">
-              <Plus className="mr-1 h-4 w-4" /> บันทึกน้ำหนัก
-            </Button>
-          ) : (
-            <Button onClick={() => { setEditMeasurement(null); setOpenMeasurementForm(true); }} className="bg-amber-500 hover:bg-amber-600 text-white shadow-md">
-              <Plus className="mr-1 h-4 w-4" /> วัดสัดส่วนร่างกาย
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Tabs Switcher */}
-      <div className="flex border-b border-white/10 dark:border-white/5 gap-6">
-        <button
-          onClick={() => setActiveTab("metrics")}
-          className={`pb-4 text-base font-bold transition-all relative flex items-center gap-2 ${
-            activeTab === "metrics" 
-              ? "text-amber-500 dark:text-amber-400 font-extrabold" 
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Scale className="h-4 w-4" />
-          ประวัติน้ำหนัก & ไขมัน
+        <div className="flex shrink-0 items-center gap-2">
           {activeTab === "metrics" && (
-            <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-amber-500 rounded-full" />
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditMetric(null)
+                setOpenMetricForm(true)
+              }}
+              className="h-9 bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700 sm:text-sm"
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              <span className="sm:hidden">บันทึก</span>
+              <span className="hidden sm:inline">บันทึกน้ำหนัก</span>
+            </Button>
           )}
-        </button>
-        <button
-          onClick={() => setActiveTab("measurements")}
-          className={`pb-4 text-base font-bold transition-all relative flex items-center gap-2 ${
-            activeTab === "measurements" 
-              ? "text-amber-500 dark:text-amber-400 font-extrabold" 
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Ruler className="h-4 w-4" />
-          ประวัติสัดส่วนรอบตัว
           {activeTab === "measurements" && (
-            <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-amber-500 rounded-full" />
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditMeasurement(null)
+                setOpenMeasurementForm(true)
+              }}
+              className="h-9 bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700 sm:text-sm"
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              <span className="sm:hidden">บันทึก</span>
+              <span className="hidden sm:inline">วัดสัดส่วนร่างกาย</span>
+            </Button>
           )}
-        </button>
+        </div>
       </div>
 
-      {loading ? (
+      {/* Clean 4-Tab Bar */}
+      <div className="grid grid-cols-4 gap-1 rounded-2xl border border-border/60 bg-card/85 p-1 shadow-sm">
+        {BODY_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={cn(
+              "whitespace-nowrap rounded-xl px-2 py-2 text-center text-xs font-semibold transition sm:text-sm",
+              activeTab === t.id
+                ? "bg-amber-600 text-white shadow-sm"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "goals" ? (
+        <HealthGoalsPanel />
+      ) : activeTab === "charts" ? (
+        <HealthProgressPanel />
+      ) : loading ? (
         <div className="flex items-center justify-center h-[30vh]">
           <Loader2 className="h-8 w-8 animate-spin text-amber-500" />
         </div>
       ) : activeTab === "metrics" ? (
-        /* Tab 1: Metrics (Weight & Body Fat) */
-        <Card className="glass-card shadow-lg border-white/10">
+        <Card className="glass-card shadow-sm border-border/60">
           <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Scale className="h-5 w-5 text-amber-500" />
+            <CardTitle className="text-base font-bold flex items-center gap-2">
+              <Scale className="h-4 w-4 text-amber-500" />
               ประวัติน้ำหนักตัว
             </CardTitle>
-            <CardDescription>แสดงรายการบันทึกน้ำหนักตัวและดัชนีร่างกายย้อนหลัง</CardDescription>
+            <CardDescription className="text-xs">รายการบันทึกน้ำหนัก ไขมัน และมวลกล้ามเนื้อย้อนหลัง</CardDescription>
           </CardHeader>
           <CardContent className="p-0 sm:p-6 sm:pt-0">
             {metrics.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground text-sm">
-                ยังไม่มีข้อมูลบันทึกน้ำหนักตัว กดปุ่ม "บันทึกน้ำหนัก" เพื่อเริ่มบันทึกครั้งแรก
+                ยังไม่มีข้อมูลบันทึกน้ำหนักตัว กดปุ่ม &quot;บันทึกน้ำหนัก&quot; เพื่อเริ่มบันทึกครั้งแรก
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="hover:bg-transparent border-white/10 dark:border-white/5">
-                      <TableHead>วันที่ชั่งน้ำหนัก</TableHead>
+                    <TableRow className="hover:bg-transparent border-border/60">
+                      <TableHead>วันที่</TableHead>
                       <TableHead className="text-right">น้ำหนัก (kg)</TableHead>
                       <TableHead className="text-right">ไขมัน (%)</TableHead>
                       <TableHead className="text-right">กล้ามเนื้อ (kg)</TableHead>
-                      <TableHead>บันทึกเพิ่มเติม</TableHead>
-                      <TableHead className="w-[100px]"></TableHead>
+                      <TableHead>หมายเหตุ</TableHead>
+                      <TableHead className="w-[84px]"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {metrics.map((item) => (
-                      <TableRow key={item.id} className="hover:bg-white/5 border-white/10 dark:border-white/5">
-                        <TableCell className="font-medium flex items-center gap-2">
-                          <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-                          {new Date(item.date).toLocaleDateString("th-TH", {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric"
-                          })}
+                      <TableRow key={item.id} className="hover:bg-muted/30 border-border/50">
+                        <TableCell className="font-medium whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 text-xs">
+                            <CalendarIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                            {new Date(item.date).toLocaleDateString("th-TH", {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </div>
                         </TableCell>
-                        <TableCell className="text-right text-base font-extrabold text-amber-500">
+                        <TableCell className="text-right text-sm font-extrabold text-amber-500 tabular-nums">
                           {item.weightKg.toFixed(2)}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right text-xs tabular-nums">
                           {item.bodyFatPct !== null ? `${item.bodyFatPct.toFixed(2)} %` : "—"}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right text-xs tabular-nums">
                           {item.muscleMassKg !== null ? `${item.muscleMassKg.toFixed(2)} กก.` : "—"}
                         </TableCell>
-                        <TableCell className="max-w-[200px] truncate text-muted-foreground text-sm">
+                        <TableCell className="max-w-[180px] truncate text-muted-foreground text-xs">
                           {item.note || "—"}
                         </TableCell>
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-amber-500" onClick={() => { setEditMetric(item); setOpenMetricForm(true); }}>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-muted-foreground hover:text-amber-500"
+                              onClick={() => {
+                                setEditMetric(item)
+                                setOpenMetricForm(true)
+                              }}
+                            >
                               <Edit2 className="h-3.5 w-3.5" />
                             </Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-red-500" onClick={() => handleDeleteMetric(item.id)}>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-muted-foreground hover:text-red-500"
+                              onClick={() => handleDeleteMetric(item.id)}
+                            >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           </div>
@@ -208,68 +257,88 @@ export default function HealthLogPage() {
           </CardContent>
         </Card>
       ) : (
-        /* Tab 2: Measurements */
-        <Card className="glass-card shadow-lg border-white/10">
+        <Card className="glass-card shadow-sm border-border/60">
           <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Ruler className="h-5 w-5 text-amber-500" />
+            <CardTitle className="text-base font-bold flex items-center gap-2">
+              <Ruler className="h-4 w-4 text-amber-500" />
               ประวัติสัดส่วนร่างกาย
             </CardTitle>
-            <CardDescription>แสดงรายการสัดส่วนขนาดรอบตัวย้อนหลัง</CardDescription>
+            <CardDescription className="text-xs">รายการสัดส่วนขนาดรอบตัวย้อนหลัง (ซม.)</CardDescription>
           </CardHeader>
           <CardContent className="p-0 sm:p-6 sm:pt-0">
             {measurements.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground text-sm">
-                ยังไม่มีข้อมูลการวัดสัดส่วนตัว กดปุ่ม "วัดสัดส่วนร่างกาย" เพื่อบันทึกข้อมูลครั้งแรก
+                ยังไม่มีข้อมูลการวัดสัดส่วนตัว กดปุ่ม &quot;วัดสัดส่วนร่างกาย&quot; เพื่อบันทึกครั้งแรก
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="hover:bg-transparent border-white/10 dark:border-white/5">
-                      <TableHead>วันที่บันทึก</TableHead>
-                      <TableHead className="text-right">รอบอก</TableHead>
+                    <TableRow className="hover:bg-transparent border-border/60">
+                      <TableHead>วันที่</TableHead>
+                      <TableHead className="text-right">อก</TableHead>
                       <TableHead className="text-right">เอว</TableHead>
                       <TableHead className="text-right">สะโพก</TableHead>
                       <TableHead className="text-right">ก้น</TableHead>
                       <TableHead className="text-right">ต้นแขน (ซ/ข)</TableHead>
                       <TableHead className="text-right">ต้นขา (ซ/ข)</TableHead>
                       <TableHead className="text-right">น่อง (ซ/ข)</TableHead>
-                      <TableHead className="w-[100px]"></TableHead>
+                      <TableHead className="w-[84px]"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {measurements.map((item) => (
-                      <TableRow key={item.id} className="hover:bg-white/5 border-white/10 dark:border-white/5">
-                        <TableCell className="font-medium">
-                          <div className="flex items-center gap-2">
-                            <CalendarIcon className="h-4 w-4 text-muted-foreground" />
+                      <TableRow key={item.id} className="hover:bg-muted/30 border-border/50">
+                        <TableCell className="font-medium whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 text-xs">
+                            <CalendarIcon className="h-3.5 w-3.5 text-muted-foreground" />
                             {new Date(item.date).toLocaleDateString("th-TH", {
                               year: "numeric",
                               month: "short",
-                              day: "numeric"
+                              day: "numeric",
                             })}
                           </div>
                         </TableCell>
-                         <TableCell className="text-right font-semibold">{item.chestCm ? `${Number(item.chestCm).toFixed(2)} ซม.` : "—"}</TableCell>
-                        <TableCell className="text-right font-extrabold text-amber-500">{item.waistCm ? `${Number(item.waistCm).toFixed(2)} ซม.` : "—"}</TableCell>
-                        <TableCell className="text-right font-semibold">{item.hipCm ? `${Number(item.hipCm).toFixed(2)} ซม.` : "—"}</TableCell>
-                        <TableCell className="text-right">{item.buttCm ? `${Number(item.buttCm).toFixed(2)} ซม.` : "—"}</TableCell>
-                        <TableCell className="text-right text-xs text-muted-foreground">
-                          {item.leftArmCm !== null && item.leftArmCm !== undefined ? Number(item.leftArmCm).toFixed(2) : "—"} / {item.rightArmCm !== null && item.rightArmCm !== undefined ? Number(item.rightArmCm).toFixed(2) : "—"}
+                        <TableCell className="text-right text-xs font-semibold tabular-nums">
+                          {item.chestCm ? `${Number(item.chestCm).toFixed(2)}` : "—"}
                         </TableCell>
-                        <TableCell className="text-right text-xs text-muted-foreground">
-                          {item.leftThighCm !== null && item.leftThighCm !== undefined ? Number(item.leftThighCm).toFixed(2) : "—"} / {item.rightThighCm !== null && item.rightThighCm !== undefined ? Number(item.rightThighCm).toFixed(2) : "—"}
+                        <TableCell className="text-right text-xs font-extrabold text-amber-500 tabular-nums">
+                          {item.waistCm ? `${Number(item.waistCm).toFixed(2)}` : "—"}
                         </TableCell>
-                        <TableCell className="text-right text-xs text-muted-foreground">
-                          {item.leftCalfCm !== null && item.leftCalfCm !== undefined ? Number(item.leftCalfCm).toFixed(2) : "—"} / {item.rightCalfCm !== null && item.rightCalfCm !== undefined ? Number(item.rightCalfCm).toFixed(2) : "—"}
+                        <TableCell className="text-right text-xs font-semibold tabular-nums">
+                          {item.hipCm ? `${Number(item.hipCm).toFixed(2)}` : "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-xs tabular-nums">
+                          {item.buttCm ? `${Number(item.buttCm).toFixed(2)}` : "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+                          {item.leftArmCm != null ? Number(item.leftArmCm).toFixed(1) : "—"} / {item.rightArmCm != null ? Number(item.rightArmCm).toFixed(1) : "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+                          {item.leftThighCm != null ? Number(item.leftThighCm).toFixed(1) : "—"} / {item.rightThighCm != null ? Number(item.rightThighCm).toFixed(1) : "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+                          {item.leftCalfCm != null ? Number(item.leftCalfCm).toFixed(1) : "—"} / {item.rightCalfCm != null ? Number(item.rightCalfCm).toFixed(1) : "—"}
                         </TableCell>
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-amber-500" onClick={() => { setEditMeasurement(item); setOpenMeasurementForm(true); }}>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-muted-foreground hover:text-amber-500"
+                              onClick={() => {
+                                setEditMeasurement(item)
+                                setOpenMeasurementForm(true)
+                              }}
+                            >
                               <Edit2 className="h-3.5 w-3.5" />
                             </Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-red-500" onClick={() => handleDeleteMeasurement(item.id)}>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-muted-foreground hover:text-red-500"
+                              onClick={() => handleDeleteMeasurement(item.id)}
+                            >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           </div>
@@ -284,40 +353,54 @@ export default function HealthLogPage() {
         </Card>
       )}
 
-      {/* Forms Dialogs */}
+      {/* Dialogs */}
       <Dialog open={openMetricForm} onOpenChange={setOpenMetricForm}>
-        <DialogContent className="sm:max-w-[425px] glass-card border-white/10">
+        <DialogContent className="sm:max-w-[425px] glass-card border-border/60">
           <DialogHeader>
             <DialogTitle>{editMetric ? "แก้ไขข้อมูลน้ำหนักตัว" : "บันทึกน้ำหนักตัววันนี้"}</DialogTitle>
             <DialogDescription>บันทึกองค์ประกอบของร่างกายและระดับน้ำหนักตัวของคุณ</DialogDescription>
           </DialogHeader>
-          <BodyMetricForm 
-            initialData={editMetric} 
+          <BodyMetricForm
+            initialData={editMetric}
             onSuccess={() => {
-              setOpenMetricForm(false);
-              setEditMetric(null);
-              fetchMetrics();
-            }} 
+              setOpenMetricForm(false)
+              setEditMetric(null)
+              fetchMetrics()
+            }}
           />
         </DialogContent>
       </Dialog>
 
       <Dialog open={openMeasurementForm} onOpenChange={setOpenMeasurementForm}>
-        <DialogContent className="sm:max-w-[425px] glass-card border-white/10 max-h-[85vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[425px] glass-card border-border/60 max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editMeasurement ? "แก้ไขสัดส่วนร่างกาย" : "บันทึกการวัดสัดส่วนรอบตัว"}</DialogTitle>
             <DialogDescription>บันทึกข้อมูลรอบตัวของคุณในหน่วยเซนติเมตร</DialogDescription>
           </DialogHeader>
-          <MeasurementForm 
-            initialData={editMeasurement} 
+          <MeasurementForm
+            initialData={editMeasurement}
             onSuccess={() => {
-              setOpenMeasurementForm(false);
-              setEditMeasurement(null);
-              fetchMeasurements();
-            }} 
+              setOpenMeasurementForm(false)
+              setEditMeasurement(null)
+              fetchMeasurements()
+            }}
           />
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+export default function HealthLogPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-64 items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-amber-500" />
+        </div>
+      }
+    >
+      <HealthLogInner />
+    </Suspense>
   )
 }

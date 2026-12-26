@@ -255,7 +255,7 @@ export function HealthOverviewPanel({
 
             {/* Weekly Workouts */}
             <Link
-              href="/health/workouts"
+              href="/health/calories?tab=workouts"
               className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-muted/40 p-3 transition hover:border-emerald-500/40"
             >
               <div className="min-w-0">

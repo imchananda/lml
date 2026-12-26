@@ -30,6 +30,7 @@ import {
   Trophy,
   Landmark,
   RefreshCw,
+  Stethoscope,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getActiveModule, type ModuleType } from "./ModuleSwitcher"
@@ -104,9 +105,8 @@ const subNavMap: Partial<
   health: [
     { label: "ภาพรวม", href: "/health", icon: LayoutDashboard, exact: true },
     { label: "ร่างกาย", href: "/health/log", icon: Scale },
-    { label: "แคลอรี", href: "/health/calories", icon: Activity },
-    { label: "ออกกำลังกาย", href: "/health/workouts", icon: Dumbbell },
-    { label: "เป้าหมาย", href: "/health/goals", icon: Target },
+    { label: "กิน & ออกกำลัง", href: "/health/calories", icon: Activity },
+    { label: "การรักษา", href: "/health/medical", icon: Stethoscope },
   ],
   study: [
     { label: "ภาพรวม", href: "/study", icon: LayoutDashboard, exact: true },

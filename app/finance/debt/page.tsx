@@ -1,27 +1,21 @@
 "use client"
 
-import Link from "next/link"
-import { ArrowLeft, Landmark } from "lucide-react"
+import { Landmark } from "lucide-react"
 import { DebtTrackerCard } from "@/components/finance/DebtTrackerCard"
 
 export default function DebtPage() {
   return (
-    <div className="mx-auto max-w-4xl space-y-5 animate-in fade-in duration-300">
-      <div className="flex flex-col gap-2">
-        <Link
-          href="/finance"
-          className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground transition hover:text-foreground"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          กลับหน้าภาพรวมการเงิน
-        </Link>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          <Landmark className="h-7 w-7 text-rose-500" />
-          ติดตามหนี้สิน
-        </h1>
-        <p className="text-xs text-muted-foreground sm:text-sm">
-          จัดการยอดหนี้คงเหลือ บันทึกการผ่อนชำระ และดูประวัติการจ่ายย้อนหลัง
-        </p>
+    <div className="mx-auto max-w-4xl space-y-4 animate-in fade-in duration-300 pb-20">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-1.5 truncate text-lg font-bold tracking-tight text-foreground sm:gap-2 sm:text-2xl">
+            <Landmark className="h-5 w-5 shrink-0 text-rose-500 sm:h-6 sm:w-6" />
+            <span className="truncate">หนี้สิน</span>
+          </h1>
+          <p className="hidden text-xs text-muted-foreground sm:block">
+            จัดการยอดหนี้คงเหลือ บันทึกการผ่อนชำระ และจำลองการโปะหนี้
+          </p>
+        </div>
       </div>
 
       <DebtTrackerCard />

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,6 +21,12 @@ export function HealthMedicationTab({ onChanged }: { onChanged?: () => void }) {
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
 
   // Add med form
   const [name, setName] = useState("")
@@ -33,7 +39,7 @@ export function HealthMedicationTab({ onChanged }: { onChanged?: () => void }) {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/health/medications?date=${dateKey}`)
+      const res = await fetch(`/api/health/medications?date=${dateKey}`, { cache: "no-store" })
       if (res.ok) {
         const d = await res.json()
         setMeds(d.medications || [])
@@ -119,14 +125,45 @@ export function HealthMedicationTab({ onChanged }: { onChanged?: () => void }) {
     } catch {}
   }
 
+  const mucilinSafeAfter = useMemo(() => {
+    if (dateKey !== bkkToday()) return null
+    const medNameById = new Map(meds.map((m) => [m.id, String(m.name || "")]))
+    let latestMs = 0
+    for (const log of todayLogs) {
+      if (log.status !== "TAKEN" || !log.takenAt) continue
+      const medName = medNameById.get(log.medicationId) || ""
+      if (/mucilin/i.test(medName)) continue
+      const t = new Date(log.takenAt).getTime()
+      if (!Number.isNaN(t) && t > latestMs) latestMs = t
+    }
+    if (!latestMs) return null
+    const safeMs = latestMs + 2 * 60 * 60 * 1000
+    const remainMin = Math.ceil((safeMs - nowMs) / 60_000)
+    if (remainMin <= 0) return null
+    const timeLabel = new Intl.DateTimeFormat("th-TH", {
+      timeZone: "Asia/Bangkok",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(safeMs))
+    return { timeLabel, remainMin }
+  }, [dateKey, meds, todayLogs, nowMs])
+
   return (
     <div className="space-y-4">
       {/* Safety precaution banner */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-        <p>
-          <strong>ข้อควรระวัง:</strong> หากใช้ <strong>Mucilin SF</strong> ควรเว้นห่างจากยาอื่นอย่างน้อย <strong>2 ชั่วโมง</strong> (หรือตามคำแนะนำเภสัชกร) — ระบบนี้ไม่ปรับขนาดยาหรือแนะนำยาใหม่โดยอัตโนมัติ
-        </p>
+        <div className="space-y-1.5">
+          <p>
+            <strong>ข้อควรระวัง:</strong> หากใช้ <strong>Mucilin SF</strong> ควรเว้นห่างจากยาอื่นอย่างน้อย <strong>2 ชั่วโมง</strong> (หรือตามคำแนะนำเภสัชกร) — ระบบนี้ไม่ปรับขนาดยาหรือแนะนำยาใหม่โดยอัตโนมัติ
+          </p>
+          {mucilinSafeAfter && (
+            <div className="inline-flex items-center rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+              กิน Mucilin SF ได้หลังเวลา {mucilinSafeAfter.timeLabel} น. (อีก {mucilinSafeAfter.remainMin} นาที)
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -543,7 +543,7 @@ export default async function HomeHubPage() {
                   แคลอรี
                 </Link>
                 <Link
-                  href="/health/workouts"
+                  href="/health/calories?tab=workouts"
                   className="rounded-lg bg-muted/70 px-2.5 py-1.5 text-[11px] font-medium text-foreground/80 transition hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400"
                 >
                   ออกกำลัง

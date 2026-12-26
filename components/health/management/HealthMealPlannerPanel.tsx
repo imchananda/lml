@@ -9,17 +9,32 @@ import { cn } from "@/lib/utils"
 
 const GROUPS = ["ทั้งหมด", "7-Eleven", "ร้านอาหารตามสั่ง", "ร้านก๋วยเตี๋ยว", "อาหารทำเอง", "อาหารว่าง"] as const
 
-export function HealthMealPlannerPanel({ onChanged }: { onChanged?: () => void }) {
+export function HealthMealPlannerPanel({
+  onChanged,
+  searchQuery = "",
+  selectedMealType,
+  onMealTypeChange,
+}: {
+  onChanged?: () => void
+  searchQuery?: string
+  selectedMealType?: "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK"
+  onMealTypeChange?: (meal: "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK") => void
+}) {
   const [foods, setFoods] = useState<any[]>([])
   const [selectedGroup, setSelectedGroup] = useState<string>("ทั้งหมด")
-  const [mealType, setMealType] = useState<"BREAKFAST" | "LUNCH" | "DINNER" | "SNACK">("LUNCH")
+  const [internalMealType, setInternalMealType] = useState<"BREAKFAST" | "LUNCH" | "DINNER" | "SNACK">("LUNCH")
+  const mealType = selectedMealType ?? internalMealType
+  const setMealType = (v: "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK") => {
+    setInternalMealType(v)
+    onMealTypeChange?.(v)
+  }
   const [loading, setLoading] = useState(true)
   const [loggingId, setLoggingId] = useState<string | null>(null)
 
   const loadFoods = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/health/meal-plan")
+      const res = await fetch("/api/health/meal-plan", { cache: "no-store" })
       if (res.ok) {
         const d = await res.json()
         setFoods(d.foods || [])
@@ -72,9 +87,12 @@ export function HealthMealPlannerPanel({ onChanged }: { onChanged?: () => void }
     }
   }
 
-  const filtered = foods.filter(
-    (f) => selectedGroup === "ทั้งหมด" || f.categoryGroup === selectedGroup
-  )
+  const q = searchQuery.trim().toLowerCase()
+  const filtered = foods.filter((f) => {
+    const matchGroup = selectedGroup === "ทั้งหมด" || f.categoryGroup === selectedGroup
+    const matchQuery = !q || String(f.name || "").toLowerCase().includes(q)
+    return matchGroup && matchQuery
+  })
 
   return (
     <Card className="border-orange-500/25 bg-card/90 shadow-sm">
@@ -83,10 +101,10 @@ export function HealthMealPlannerPanel({ onChanged }: { onChanged?: () => void }
           <div>
             <CardTitle className="flex items-center gap-2 text-base font-bold">
               <Utensils className="h-5 w-5 text-orange-500" />
-              คลังอาหาร & Quick Add Meal (5 หมวด)
+              เมนูแนะนำด่วน (5 หมวด)
             </CardTitle>
             <CardDescription className="text-xs">
-              เป้าเริ่มต้น: 1,500–1,700 kcal · โปรตีน 80–100 g · ใยอาหาร 25–30 g · ค่าที่มีป้าย “ประมาณการ” สามารถปรับตามฉลากจริงได้
+              เป้าเริ่มต้น: 1,500–1,700 kcal · โปรตีน 80–100 g · ใยอาหาร 25–30 g
             </CardDescription>
           </div>
           <select

@@ -59,6 +59,66 @@ function estimatePayoffMonths(balance: number, annualRatePct: number, monthlyPay
   return Math.ceil(-Math.log(1 - (balance * r) / monthlyPayment) / Math.log(1 + r))
 }
 
+function parseInterestFromNote(note: string | null | undefined): number {
+  if (!note) return 0
+  const m = note.match(/ดอกเบี้ย\s*฿?([\d,]+(?:\.\d+)?)/)
+  if (!m) return 0
+  const val = Number(m[1].replace(/,/g, ""))
+  return Number.isFinite(val) && val > 0 ? val : 0
+}
+
+function simulatePayoff(
+  balance: number,
+  annualRatePct: number,
+  monthlyPayment: number
+): { months: number; totalInterest: number } | null {
+  if (balance <= 0) return { months: 0, totalInterest: 0 }
+  if (monthlyPayment <= 0) return null
+  const r = annualRatePct / 100 / 12
+  let bal = balance
+  let months = 0
+  let totalInterest = 0
+  while (bal > 0.01 && months < 600) {
+    const interest = bal * r
+    if (monthlyPayment <= interest && r > 0) return null
+    const principal = Math.min(bal, monthlyPayment - interest)
+    totalInterest += interest
+    bal -= principal
+    months++
+  }
+  if (bal > 0.01) return null
+  return { months, totalInterest: Math.round(totalInterest) }
+}
+
+function getDueCountdown(dueDay: number | null | undefined): { label: string; className: string } | null {
+  if (!dueDay || dueDay < 1 || dueDay > 31) return null
+  const bkkNow = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Bangkok" }))
+  const today = bkkNow.getDate()
+  const diff = dueDay - today
+  if (diff === 0) {
+    return {
+      label: "ครบกำหนดวันนี้",
+      className: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+    }
+  }
+  if (diff > 0 && diff <= 7) {
+    return {
+      label: `อีก ${diff} วัน`,
+      className: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+    }
+  }
+  if (diff > 7) {
+    return {
+      label: `อีก ${diff} วัน`,
+      className: "bg-muted text-muted-foreground",
+    }
+  }
+  return {
+    label: `ผ่านวันที่ ${dueDay} แล้ว`,
+    className: "bg-muted/70 text-muted-foreground",
+  }
+}
+
 export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
   const [debts, setDebts] = useState<DebtItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -66,6 +126,8 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
   const [editDebt, setEditDebt] = useState<DebtItem | null>(null)
   const [payDebt, setPayDebt] = useState<DebtItem | null>(null)
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({})
+  const [expandedSim, setExpandedSim] = useState<Record<string, boolean>>({})
+  const [extraByDebt, setExtraByDebt] = useState<Record<string, number>>({})
   const [saving, setSaving] = useState(false)
 
   // Pay form state
@@ -372,19 +434,39 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
                 )
                 const payments = debt.payments || []
                 const isHistoryOpen = Boolean(expandedHistory[debt.id])
+                const isSimOpen = Boolean(expandedSim[debt.id])
+                const interestPaidSoFar = Math.round(
+                  payments.reduce((s, p) => s + parseInterestFromNote(p.note), 0) * 100
+                ) / 100
+                const baseSim = simulatePayoff(debt.currentBalance, debt.interestRate, debt.minimumPayment)
+                const extraAmt = extraByDebt[debt.id] ?? 1000
+                const extraSim = simulatePayoff(
+                  debt.currentBalance,
+                  debt.interestRate,
+                  debt.minimumPayment + Math.max(0, extraAmt)
+                )
+                const monthsSaved = baseSim && extraSim ? Math.max(0, baseSim.months - extraSim.months) : 0
+                const interestSaved =
+                  baseSim && extraSim ? Math.max(0, baseSim.totalInterest - extraSim.totalInterest) : 0
+                const dueStatus = getDueCountdown(debt.dueDate)
 
                 return (
                   <div
                     key={debt.id}
-                    className="overflow-hidden rounded-2xl border border-border/60 bg-background/80 p-4 space-y-3"
+                    className="overflow-hidden rounded-2xl border border-border/60 bg-background/80 p-3.5 sm:p-4 space-y-2.5"
                   >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <h4 className="text-sm font-bold text-foreground sm:text-base">{debt.name}</h4>
                           <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
                             {debtTypeLabels[debt.type] || debt.type}
                           </span>
+                          {dueStatus && (
+                            <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", dueStatus.className)}>
+                              {dueStatus.label}
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
@@ -454,27 +536,99 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
-                      {estMonths !== null && debt.currentBalance > 0 && (
-                        <p className="text-[11px] text-muted-foreground">
-                          คาดว่าจะปิดหนี้หมดในประมาณ <strong className="text-foreground">{estMonths} เดือน</strong> (หากจ่ายเดือนละ ฿{debt.minimumPayment.toLocaleString()})
-                        </p>
+                      {baseSim !== null && debt.currentBalance > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          <span>
+                            คาดว่าหมดใน <strong className="text-foreground">{baseSim.months} เดือน</strong>
+                          </span>
+                          {interestPaidSoFar > 0 && (
+                            <span>
+                              ดอกเบี้ยจ่ายแล้ว <strong className="text-amber-600 dark:text-amber-400">฿{interestPaidSoFar.toLocaleString()}</strong>
+                            </span>
+                          )}
+                          {baseSim.totalInterest > 0 && (
+                            <span>
+                              ดอกเบี้ยคงเหลือโดยประมาณ <strong className="text-rose-600 dark:text-rose-400">฿{baseSim.totalInterest.toLocaleString()}</strong>
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
 
-                    {/* Payment history droplist */}
-                    <div className="border-t border-border/50 pt-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedHistory((prev) => ({ ...prev, [debt.id]: !prev[debt.id] }))
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground transition hover:text-foreground"
-                      >
-                        <span>ประวัติการชำระ ({payments.length})</span>
-                        <ChevronDown
-                          className={cn("h-3.5 w-3.5 transition-transform", isHistoryOpen && "rotate-180")}
-                        />
-                      </button>
+                    {/* History & Extra Payment Simulator toggles */}
+                    <div className="border-t border-border/50 pt-2 space-y-2">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedHistory((prev) => ({ ...prev, [debt.id]: !prev[debt.id] }))
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground transition hover:text-foreground"
+                        >
+                          <span>ประวัติการชำระ ({payments.length})</span>
+                          <ChevronDown
+                            className={cn("h-3.5 w-3.5 transition-transform", isHistoryOpen && "rotate-180")}
+                          />
+                        </button>
+
+                        {debt.currentBalance > 0 && debt.minimumPayment > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSim((prev) => ({ ...prev, [debt.id]: !prev[debt.id] }))
+                            }
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 transition hover:text-emerald-700 dark:text-emerald-400"
+                          >
+                            <span>จำลองโปะเพิ่ม</span>
+                            <ChevronDown
+                              className={cn("h-3.5 w-3.5 transition-transform", isSimOpen && "rotate-180")}
+                            />
+                          </button>
+                        )}
+                      </div>
+
+                      {isSimOpen && debt.currentBalance > 0 && (
+                        <div className="space-y-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-medium text-muted-foreground">โปะเพิ่ม/เดือน:</span>
+                            {[500, 1000, 2000, 5000].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => setExtraByDebt((prev) => ({ ...prev, [debt.id]: amt }))}
+                                className={cn(
+                                  "rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums transition",
+                                  extraAmt === amt
+                                    ? "bg-emerald-600 text-white"
+                                    : "bg-background text-muted-foreground hover:text-foreground"
+                                )}
+                              >
+                                +฿{amt.toLocaleString()}
+                              </button>
+                            ))}
+                          </div>
+                          {extraSim ? (
+                            <div className="grid grid-cols-2 gap-2 text-center tabular-nums">
+                              <div className="rounded-lg bg-background/80 p-2">
+                                <p className="text-[10px] text-muted-foreground">ปิดเร็วขึ้น</p>
+                                <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                                  {monthsSaved} เดือน
+                                </p>
+                                <p className="text-[10px] text-muted-foreground">(เหลือ {extraSim.months} เดือน)</p>
+                              </div>
+                              <div className="rounded-lg bg-background/80 p-2">
+                                <p className="text-[10px] text-muted-foreground">ประหยัดดอกเบี้ย</p>
+                                <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                                  ฿{interestSaved.toLocaleString()}
+                                </p>
+                                <p className="text-[10px] text-muted-foreground">รวมจ่าย ฿{(debt.minimumPayment + extraAmt).toLocaleString()}/ด.</p>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-amber-600">ยอดจ่ายยังไม่พอตัดดอกเบี้ย กรุณาเพิ่มยอดโปะ</p>
+                          )}
+                        </div>
+                      )}
 
                       {isHistoryOpen && (
                         <div className="mt-2 space-y-1.5">
@@ -526,7 +680,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
             <DialogTitle>แก้ไขข้อมูลหนี้</DialogTitle>
           </DialogHeader>
           {editDebt && (
-            <form onSubmit={(e) => handleSaveDebt(e, editDebt)}>
+            <form key={editDebt.id} onSubmit={(e) => handleSaveDebt(e, editDebt)}>
               <DebtFormFields initial={editDebt} />
             </form>
           )}

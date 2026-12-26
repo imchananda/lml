@@ -38,12 +38,10 @@ const financeRoutes = [
 ]
 
 const healthRoutes = [
-  { label: "Dashboard", icon: LayoutDashboard, href: "/health" },
-  { label: "Body Log", icon: Scale, href: "/health/log" },
-  { label: "Calories", icon: Activity, href: "/health/calories" },
-  { label: "Workouts", icon: Dumbbell, href: "/health/workouts" },
-  { label: "Progress", icon: TrendingUp, href: "/health/progress" },
-  { label: "Goals", icon: Target, href: "/health/goals" },
+  { label: "ภาพรวม", icon: LayoutDashboard, href: "/health" },
+  { label: "ร่างกาย", icon: Scale, href: "/health/log" },
+  { label: "กิน & ออกกำลัง", icon: Activity, href: "/health/calories" },
+  { label: "การรักษา", icon: Heart, href: "/health/medical" },
 ]
 
 const studyRoutes = [

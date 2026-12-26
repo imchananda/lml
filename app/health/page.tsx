@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -17,14 +18,7 @@ import { CalorieForm } from "@/components/health/CalorieForm"
 import { WorkoutForm } from "@/components/health/WorkoutForm"
 import { HealthOverviewPanel } from "@/components/health/management/HealthOverviewPanel"
 import { HealthDailyTab } from "@/components/health/management/HealthDailyTab"
-import { HealthSymptomsTab } from "@/components/health/management/HealthSymptomsTab"
-import { HealthMedicationTab } from "@/components/health/management/HealthMedicationTab"
-import { HealthCheckupTab } from "@/components/health/management/HealthCheckupTab"
-import { HealthAnalyticsTab } from "@/components/health/management/HealthAnalyticsTab"
 import { HealthTimelineCard } from "@/components/health/management/HealthTimelineCard"
-import { HealthWorkoutProgramsPanel } from "@/components/health/management/HealthWorkoutProgramsPanel"
-import { HealthMealPlannerPanel } from "@/components/health/management/HealthMealPlannerPanel"
-import { HealthCalendarPanel } from "@/components/health/management/HealthCalendarPanel"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
@@ -33,13 +27,10 @@ import { cn } from "@/lib/utils"
 const HEALTH_TABS = [
   { id: "overview", label: "ภาพรวม" },
   { id: "daily", label: "ประจำวัน" },
-  { id: "symptoms", label: "อาการ" },
-  { id: "medication", label: "ยา" },
-  { id: "checkup", label: "ประวัติตรวจ" },
-  { id: "analytics", label: "วิเคราะห์" },
 ] as const
 
 export default function HealthDashboard() {
+  const router = useRouter()
   const [data, setData] = useState<any>(null)
   const [mgmt, setMgmt] = useState<any>(null)
   const [mgmtDays, setMgmtDays] = useState<number>(7)
@@ -57,7 +48,7 @@ export default function HealthDashboard() {
 
   const fetchMgmt = useCallback(async (days = mgmtDays) => {
     try {
-      const res = await fetch(`/api/health/management/summary?days=${days}`)
+      const res = await fetch(`/api/health/management/summary?days=${days}`, { cache: "no-store" })
       if (res.ok) setMgmt(await res.json())
     } catch {}
   }, [mgmtDays])
@@ -65,7 +56,7 @@ export default function HealthDashboard() {
   const fetchSummary = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/health/summary")
+      const res = await fetch("/api/health/summary", { cache: "no-store" })
       if (res.ok) {
         setData(await res.json())
       }
@@ -131,33 +122,35 @@ export default function HealthDashboard() {
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 pb-20">
-      {/* Header section */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            สุขภาพและฟิตเนส
+    <div className="mx-auto max-w-6xl space-y-4 animate-in fade-in duration-300 pb-20">
+      {/* Compact Header (1 row on mobile) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-1.5 truncate text-lg font-bold tracking-tight text-foreground sm:gap-2 sm:text-2xl">
+            <Heart className="h-5 w-5 shrink-0 text-amber-500 sm:h-6 sm:w-6" />
+            <span className="truncate">สุขภาพ</span>
           </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            ติดตามน้ำหนัก แคลอรี และการออกกำลังกายประจำวัน
+          <p className="hidden text-xs text-muted-foreground sm:block">
+            ติดตามน้ำหนัก แคลอรี การออกกำลังกาย ยา อาการ และกิจวัตรประจำวัน
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {/* Health Profile Button */}
           <Dialog open={openProfile} onOpenChange={setOpenProfile}>
-            <DialogTrigger render={<Button variant="outline" className="border-white/10 bg-black/20" />}>
-              <Settings className="mr-2 h-4 w-4 text-amber-500" /> ข้อมูลสรีระ
+            <DialogTrigger render={<Button variant="outline" size="sm" className="h-9 px-3 text-xs font-semibold sm:text-sm" />}>
+              <Settings className="mr-1.5 h-4 w-4 text-amber-500" />
+              <span>ข้อมูลสรีระ</span>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px] glass-card border-white/10">
+            <DialogContent className="sm:max-w-[425px] glass-card border-border/60">
               <DialogHeader>
                 <DialogTitle>ข้อมูลสรีระร่างกาย</DialogTitle>
                 <DialogDescription>ตั้งค่าส่วนสูงและระดับกิจกรรมเพื่อใช้คำนวณ BMI, BMR และ TDEE</DialogDescription>
               </DialogHeader>
-              <form onSubmit={handleProfileSubmit} className="space-y-4 pt-4">
+              <form key={`${data?.height ?? ''}-${openProfile}`} onSubmit={handleProfileSubmit} className="space-y-4 pt-2">
                 <div className="space-y-2">
                   <Label htmlFor="heightCm">ส่วนสูง (เซนติเมตร)</Label>
-                  <Input id="heightCm" name="heightCm" type="number" required defaultValue={data?.height || 170} placeholder="e.g. 175" />
+                  <Input id="heightCm" name="heightCm" type="number" step="0.001" required defaultValue={data?.height || 170} placeholder="e.g. 167" />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="gender" className="text-xs font-semibold">เพศกำเนิด</Label>
@@ -210,15 +203,15 @@ export default function HealthDashboard() {
         </div>
       </div>
 
-      {/* 6-Category Health Management Tabs */}
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border/60 bg-card/85 p-1.5 shadow-sm">
+      {/* Clean 2-Tab Bar (Medical tabs live in /health/medical) */}
+      <div className="grid grid-cols-2 gap-1 rounded-2xl border border-border/60 bg-card/85 p-1 shadow-sm">
         {HEALTH_TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
             className={cn(
-              "rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm",
+              "whitespace-nowrap rounded-xl px-3 py-2 text-center text-xs font-semibold transition sm:text-sm",
               activeTab === t.id
                 ? "bg-amber-600 text-white shadow-sm"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -231,33 +224,12 @@ export default function HealthDashboard() {
 
       {activeTab === "daily" && (
         <div className="space-y-4">
-          <HealthTimelineCard onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
-          <HealthMealPlannerPanel onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
-          <HealthWorkoutProgramsPanel onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
-          <HealthDailyTab onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
-        </div>
-      )}
-
-      {activeTab === "symptoms" && (
-        <HealthSymptomsTab onChanged={() => fetchMgmt(mgmtDays)} />
-      )}
-
-      {activeTab === "medication" && (
-        <HealthMedicationTab onChanged={() => fetchMgmt(mgmtDays)} />
-      )}
-
-      {activeTab === "checkup" && (
-        <HealthCheckupTab onChanged={() => fetchMgmt(mgmtDays)} />
-      )}
-
-      {activeTab === "analytics" && (
-        <div className="space-y-4">
-          <HealthCalendarPanel />
-          <HealthAnalyticsTab
-            mgmt={mgmt}
-            days={mgmtDays}
-            onChangeDays={(d) => { setMgmtDays(d); fetchMgmt(d) }}
+          <HealthTimelineCard
+            onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }}
+            onSetupStarter={handleSetupStarter}
+            settingUp={settingUp}
           />
+          <HealthDailyTab onChanged={() => { fetchMgmt(mgmtDays); fetchSummary() }} />
         </div>
       )}
 
@@ -267,7 +239,13 @@ export default function HealthDashboard() {
           bodySummary={data}
           onSetupStarter={handleSetupStarter}
           settingUp={settingUp}
-          onJumpTab={setActiveTab}
+          onJumpTab={(tab) => {
+            if (tab === "symptoms" || tab === "medication" || tab === "checkup" || tab === "analytics") {
+              router.push(`/health/medical?tab=${tab}`)
+            } else {
+              setActiveTab(tab)
+            }
+          }}
         />
       )}
 

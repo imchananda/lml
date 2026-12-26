@@ -39,6 +39,7 @@ export function HealthSymptomsTab({ onChanged }: { onChanged?: () => void }) {
 
   // Custom symptom category creator
   const [newCategoryName, setNewCategoryName] = useState("")
+  const [showAllLogs, setShowAllLogs] = useState(false)
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -139,52 +140,63 @@ export function HealthSymptomsTab({ onChanged }: { onChanged?: () => void }) {
   return (
     <div className="space-y-4">
       {/* Category Selector + Add Custom Category */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {categoryButtons.map((t) => (
-            <button
-              key={t.categoryKey}
-              type="button"
-              onClick={() => {
-                setActiveKey(t.categoryKey)
-                if (t.categoryKey === "BOWEL_HEMORRHOID") {
-                  setDataJson({
-                    hadBowelMovement: true,
-                    bristolType: 4,
-                    stoolSize: "ปกติ",
-                    hardness: "นิ่มปกติ",
-                    straining: "ไม่เบ่ง",
-                    bleeding: "ไม่มี",
-                    prolapse: "ไม่มี",
-                  })
-                } else if (t.categoryKey === "GERD_THROAT") {
-                  setDataJson({ lastMealTime: "19:00", bedTime: "22:30" })
-                } else if (t.categoryKey === "BACK_HIP") {
-                  setDataJson({ location: "หลังล่าง", sittingMinutes: 60, exerciseResult: "ดีขึ้น" })
-                } else {
-                  setDataJson({})
-                }
-              }}
-              className={cn(
-                "rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                activeKey === t.categoryKey
-                  ? "bg-amber-600 text-white shadow-sm"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {t.name}
-            </button>
-          ))}
+      <div className="space-y-2 sm:flex sm:items-center sm:justify-between sm:gap-2 sm:space-y-0">
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {categoryButtons.map((t) => {
+            const shortLabel =
+              t.categoryKey === "BOWEL_HEMORRHOID"
+                ? "ขับถ่าย"
+                : t.categoryKey === "GERD_THROAT"
+                ? "กรดไหลย้อน"
+                : t.categoryKey === "BACK_HIP"
+                ? "หลัง & สะโพก"
+                : t.name
+            return (
+              <button
+                key={t.categoryKey}
+                type="button"
+                onClick={() => {
+                  setActiveKey(t.categoryKey)
+                  if (t.categoryKey === "BOWEL_HEMORRHOID") {
+                    setDataJson({
+                      hadBowelMovement: true,
+                      bristolType: 4,
+                      stoolSize: "ปกติ",
+                      hardness: "นิ่มปกติ",
+                      straining: "ไม่เบ่ง",
+                      bleeding: "ไม่มี",
+                      prolapse: "ไม่มี",
+                    })
+                  } else if (t.categoryKey === "GERD_THROAT") {
+                    setDataJson({ lastMealTime: "19:00", bedTime: "22:30" })
+                  } else if (t.categoryKey === "BACK_HIP") {
+                    setDataJson({ location: "หลังล่าง", sittingMinutes: 60, exerciseResult: "ดีขึ้น" })
+                  } else {
+                    setDataJson({})
+                  }
+                }}
+                className={cn(
+                  "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                  activeKey === t.categoryKey
+                    ? "bg-amber-600 text-white shadow-sm"
+                    : "bg-muted text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <span className="sm:hidden">{shortLabel}</span>
+                <span className="hidden sm:inline">{t.name}</span>
+              </button>
+            )
+          })}
         </div>
 
-        <form onSubmit={handleAddCategory} className="flex gap-1.5">
+        <form onSubmit={handleAddCategory} className="flex w-full gap-1.5 sm:w-auto sm:shrink-0">
           <Input
             placeholder="+ เพิ่มหมวดอาการใหม่"
             value={newCategoryName}
             onChange={(e) => setNewCategoryName(e.target.value)}
-            className="h-8 w-44 text-xs"
+            className="h-8 flex-1 text-xs sm:w-44"
           />
-          <Button type="submit" size="sm" variant="outline" className="h-8 text-xs">
+          <Button type="submit" size="sm" variant="outline" className="h-8 shrink-0 text-xs">
             <Plus className="h-3.5 w-3.5" />
           </Button>
         </form>
@@ -465,48 +477,196 @@ export function HealthSymptomsTab({ onChanged }: { onChanged?: () => void }) {
         </CardContent>
       </Card>
 
-      {/* Recent symptom logs */}
+      {/* Recent symptom logs — filtered by selected symptom (with option to show all) */}
       <Card className="border-border/60 bg-card/90 shadow-sm">
-        <CardHeader className="pb-2">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
           <CardTitle className="text-sm font-bold">ประวัติการบันทึกอาการล่าสุด</CardTitle>
+          <button
+            type="button"
+            onClick={() => setShowAllLogs((v) => !v)}
+            className="shrink-0 rounded-full border border-border/60 bg-muted/60 px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition"
+          >
+            {showAllLogs ? "แสดงเฉพาะที่เลือก" : "แสดงทั้งหมด"}
+          </button>
         </CardHeader>
         <CardContent>
           {loading ? (
             <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-amber-500" /></div>
           ) : logs.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted-foreground">ยังไม่มีประวัติการบันทึกอาการ</p>
-          ) : (
-            <div className="space-y-2">
-              {logs.slice(0, 15).map((log) => (
-                <div
-                  key={log.id}
-                  className="flex items-start justify-between gap-2 rounded-xl border border-border/50 bg-background/80 p-3 text-xs"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-foreground">
-                        {log.template?.name || log.categoryKey}
-                      </span>
-                      <span className="text-muted-foreground">{log.dateKey}</span>
-                      {log.severity !== null && log.severity !== undefined && (
-                        <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                          ระดับ {log.severity}/10
+          ) : (() => {
+            const CATEGORY_META: Record<string, { label: string; dot: string; badge: string }> = {
+              BOWEL_HEMORRHOID: {
+                label: "ขับถ่าย / ริดสีดวง",
+                dot: "bg-amber-500",
+                badge: "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+              },
+              GERD_THROAT: {
+                label: "กรดไหลย้อน / คอ",
+                dot: "bg-sky-500",
+                badge: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
+              },
+              BACK_HIP: {
+                label: "หลัง / สะโพก",
+                dot: "bg-rose-500",
+                badge: "bg-rose-500/12 text-rose-700 dark:text-rose-300",
+              },
+            }
+
+            const formatThaiDate = (dateKey: string) => {
+              if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return dateKey
+              const [y, m, d] = dateKey.split("-").map(Number)
+              return new Intl.DateTimeFormat("th-TH", {
+                day: "numeric",
+                month: "short",
+                year: "2-digit",
+              }).format(new Date(y, m - 1, d))
+            }
+
+            const summarizeLog = (log: any): string => {
+              const d = (log.dataJson || {}) as Record<string, any>
+              const parts: string[] = []
+              if (log.categoryKey === "BOWEL_HEMORRHOID") {
+                parts.push(d.hadBowelMovement ? "ขับถ่ายแล้ว" : "ไม่ได้ขับถ่าย")
+                if (d.hadBowelMovement) {
+                  if (d.bristolType) parts.push(`แบบที่ ${d.bristolType}`)
+                  if (d.hardness) parts.push(String(d.hardness))
+                  if (d.straining && d.straining !== "ไม่เบ่ง") parts.push(`เบ่ง${d.straining}`)
+                  if (d.bleeding && d.bleeding !== "ไม่มี") parts.push(`เลือด: ${d.bleeding}`)
+                  if (d.prolapse && d.prolapse !== "ไม่มี") parts.push(`ก้อนยื่น: ${d.prolapse}`)
+                }
+              } else if (log.categoryKey === "GERD_THROAT") {
+                const flags: Array<[string, string]> = [
+                  ["globus", "เหมือนมีของติดคอ"],
+                  ["heartburn", "แสบร้อนกลางอก"],
+                  ["acidReflux", "เรอเปรี้ยว"],
+                  ["throatClearing", "กระแอม"],
+                  ["phlegm", "เสมหะ"],
+                  ["bloating", "แน่นท้อง"],
+                  ["dysphagia", "กลืนลำบาก"],
+                ]
+                const active = flags.filter(([k]) => Boolean(d[k])).map(([, label]) => label)
+                if (active.length > 0) parts.push(active.join(", "))
+                if (d.triggerFood) parts.push(`กระตุ้น: ${d.triggerFood}`)
+                if (d.lastMealTime && d.bedTime) parts.push(`มื้อเย็น ${d.lastMealTime} / นอน ${d.bedTime}`)
+              } else if (log.categoryKey === "BACK_HIP") {
+                if (d.location) parts.push(String(d.location))
+                if (d.sittingMinutes) parts.push(`นั่ง ${d.sittingMinutes} นาที`)
+                if (d.exerciseResult) parts.push(`หลังบริหาร: ${d.exerciseResult}`)
+                const warns: Array<[string, string]> = [
+                  ["radiatingPain", "ปวดร้าวลงขา"],
+                  ["numbness", "ชา"],
+                  ["weakness", "อ่อนแรง"],
+                  ["saddleNumbnessOrIncontinence", "ชาหว่างขา/กลั้นไม่ได้"],
+                ]
+                const activeWarns = warns.filter(([k]) => Boolean(d[k])).map(([, label]) => label)
+                if (activeWarns.length > 0) parts.push(activeWarns.join(", "))
+                if (d.triggerActivity) parts.push(`กระตุ้น: ${d.triggerActivity}`)
+              } else {
+                if (d.detail) parts.push(String(d.detail))
+                if (d.trigger) parts.push(`กระตุ้น: ${d.trigger}`)
+              }
+              return parts.join(" · ")
+            }
+
+            // Filter by selected symptom unless user toggles "แสดงทั้งหมด"
+            const visibleLogs = showAllLogs
+              ? logs.slice(0, 30)
+              : logs.filter((l) => l.categoryKey === activeKey).slice(0, 20)
+
+            if (visibleLogs.length === 0) {
+              return (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  ยังไม่มีประวัติสำหรับอาการที่เลือก
+                </p>
+              )
+            }
+
+            // Group logs by categoryKey preserving order
+            const grouped = new Map<string, any[]>()
+            for (const log of visibleLogs) {
+              const key = log.categoryKey || "OTHER"
+              if (!grouped.has(key)) grouped.set(key, [])
+              grouped.get(key)!.push(log)
+            }
+
+            const order = ["BOWEL_HEMORRHOID", "GERD_THROAT", "BACK_HIP"]
+            const entries = Array.from(grouped.entries()).sort((a, b) => {
+              const ia = order.indexOf(a[0])
+              const ib = order.indexOf(b[0])
+              if (ia === -1 && ib === -1) return a[0].localeCompare(b[0])
+              if (ia === -1) return 1
+              if (ib === -1) return -1
+              return ia - ib
+            })
+
+            return (
+              <div className="space-y-4">
+                {entries.map(([key, items]) => {
+                  const meta = CATEGORY_META[key] || {
+                    label: items[0]?.template?.name || key.replace(/^CUSTOM_/, "อาการเพิ่มเติม"),
+                    dot: "bg-slate-400",
+                    badge: "bg-muted text-foreground",
+                  }
+                  return (
+                    <div key={key} className="space-y-2">
+                      <div className="flex items-center justify-between border-b border-border/50 pb-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className={cn("h-2.5 w-2.5 rounded-full", meta.dot)} />
+                          <span className="text-xs font-bold text-foreground">{meta.label}</span>
+                        </div>
+                        <span className="text-[10px] font-semibold text-muted-foreground">
+                          {items.length} รายการ
                         </span>
-                      )}
+                      </div>
+                      <div className="space-y-1.5">
+                        {items.map((log) => {
+                          const summary = summarizeLog(log)
+                          return (
+                            <div
+                              key={log.id}
+                              className="flex items-start justify-between gap-2 rounded-xl border border-border/50 bg-background/80 p-3 text-xs"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold text-foreground">
+                                    {formatThaiDate(log.dateKey)}
+                                  </span>
+                                  {log.severity !== null && log.severity !== undefined && (
+                                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", meta.badge)}>
+                                      ระดับ {log.severity}/10
+                                    </span>
+                                  )}
+                                </div>
+                                {summary && (
+                                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                    {summary}
+                                  </p>
+                                )}
+                                {log.note && (
+                                  <p className="text-[11px] text-foreground/80">
+                                    หมายเหตุ: {log.note}
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(log.id)}
+                                className="shrink-0 rounded p-1 text-muted-foreground hover:text-rose-500"
+                                title="ลบรายการ"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
                     </div>
-                    {log.note && <p className="text-muted-foreground">{log.note}</p>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(log.id)}
-                    className="shrink-0 rounded p-1 text-muted-foreground hover:text-rose-500"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+                  )
+                })}
+              </div>
+            )
+          })()}
         </CardContent>
       </Card>
     </div>

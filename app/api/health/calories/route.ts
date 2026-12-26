@@ -12,6 +12,9 @@ const calorieLogSchema = z.object({
   proteinG: z.number().min(0).nullable().optional(),
   carbsG: z.number().min(0).nullable().optional(),
   fatG: z.number().min(0).nullable().optional(),
+  fiberG: z.number().min(0).nullable().optional(),
+  sodiumMg: z.number().min(0).nullable().optional(),
+  isEstimate: z.boolean().optional(),
   note: z.string().nullable().optional(),
   saveToDb: z.boolean().optional()
 })
@@ -68,6 +71,9 @@ export async function POST(req: NextRequest) {
         proteinG: parsed.proteinG,
         carbsG: parsed.carbsG,
         fatG: parsed.fatG,
+        fiberG: parsed.fiberG ?? null,
+        sodiumMg: parsed.sodiumMg ?? null,
+        isEstimate: parsed.isEstimate ?? true,
         note: parsed.note
       }
     })
@@ -132,6 +138,9 @@ export async function PATCH(req: NextRequest) {
         proteinG: parsed.proteinG,
         carbsG: parsed.carbsG,
         fatG: parsed.fatG,
+        fiberG: parsed.fiberG ?? null,
+        sodiumMg: parsed.sodiumMg ?? null,
+        isEstimate: parsed.isEstimate ?? true,
         note: parsed.note
       }
     })
