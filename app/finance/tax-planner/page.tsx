@@ -12,9 +12,18 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
 import { Switch } from "@/components/ui/switch"
-import { Calculator, Save, TrendingDown, Info, Shield, PiggyBank, Briefcase, Landmark, Home, Heart, GraduationCap, HeartPulse, Target, Sparkles, Loader2 } from "lucide-react"
+import { Calculator, Save, TrendingDown, TrendingUp, Info, Shield, PiggyBank, Briefcase, Landmark, Home, Heart, GraduationCap, HeartPulse, Target, Sparkles, Loader2 } from "lucide-react"
 import { TaxWaterfall } from "@/components/charts/TaxWaterfall"
 import { toast } from "sonner"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from "recharts"
+
+type YearlyIncomeRow = {
+  year: number
+  estimatedIncome: number
+  actualIncome: number
+  gpf: number
+  growthPct: number | null
+}
 
 const defaultProfile: TaxProfileData = {
   year: new Date().getFullYear(),
@@ -40,6 +49,7 @@ const defaultProfile: TaxProfileData = {
 export default function TaxPlannerPage() {
   const [profile, setProfile] = useState<TaxProfileData>(defaultProfile)
   const [actualInvestments, setActualInvestments] = useState<{gpf: number, ssf: number, rmf: number, thaiEsg: number} | null>(null)
+  const [yearlyHistory, setYearlyHistory] = useState<YearlyIncomeRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString())
@@ -48,14 +58,27 @@ export default function TaxPlannerPage() {
   const [salaryQ4, setSalaryQ4] = useState<string>("") // ต.ค.–ธ.ค. (3 เดือน)
   const [extraIncome, setExtraIncome] = useState<string>("0")
 
-  const applyCivilSalary = (q1Str: string, midStr: string, q4Str: string, extraStr: string) => {
-    const q1 = Number(q1Str) || 0
-    const mid = Number(midStr) || 0
-    const q4 = Number(q4Str) || 0
+  const calcCivilBreakdown = (q1Str: string, midStr: string, q4Str: string, extraStr: string) => {
+    const m1 = Number(q1Str) || 0
+    const m2 = Number(midStr) || 0
+    const m3 = Number(q4Str) || 0
     const extra = Number(extraStr) || 0
-    const total = Math.round((q1 * 3 + mid * 6 + q4 * 3 + extra) * 100) / 100
+    const pctApr = m1 > 0 && m2 > 0 ? Math.round(((m2 - m1) / m1) * 10000) / 100 : null
+    const pctOct = m2 > 0 && m3 > 0 ? Math.round(((m3 - m2) / m2) * 10000) / 100 : null
+    const pctYear = m1 > 0 && m3 > 0 ? Math.round(((m3 - m1) / m1) * 10000) / 100 : null
+    const total = Math.round((m1 * 3 + m2 * 6 + m3 * 3 + extra) * 100) / 100
+    return { m1, m2, m3, extra, pctApr, pctOct, pctYear, total }
+  }
+
+  const applyCivilSalary = (q1Str: string, midStr: string, q4Str: string, extraStr: string) => {
+    const { total } = calcCivilBreakdown(q1Str, midStr, q4Str, extraStr)
     setProfile((prev) => ({ ...prev, estimatedIncome: total }))
   }
+
+  const salaryBreakdown = useMemo(
+    () => calcCivilBreakdown(salaryQ1, salaryMid, salaryQ4, extraIncome),
+    [salaryQ1, salaryMid, salaryQ4, extraIncome]
+  )
 
   const fetchTaxData = (year: string) => {
     setIsLoading(true)
@@ -77,6 +100,9 @@ export default function TaxPlannerPage() {
             setActualInvestments(data.actualInvestments)
           } else {
             setActualInvestments(null)
+          }
+          if (Array.isArray(data.yearlyHistory)) {
+            setYearlyHistory(data.yearlyHistory)
           }
         }
         setIsLoading(false)
@@ -111,20 +137,28 @@ export default function TaxPlannerPage() {
       const res = await fetch('/api/finance/tax', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...profile, socialSecurity: 0 })
+        body: JSON.stringify({ ...profile, year: Number(selectedYear), socialSecurity: 0 })
       })
-      if (!res.ok) throw new Error()
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(payload?.error || "บันทึกแผนภาษีไม่สำเร็จ")
+        return
+      }
       toast.success("บันทึกแผนภาษีเรียบร้อยแล้ว")
+      fetchTaxData(selectedYear)
     } catch {
-      toast.error("บันทึกแผนภาษีไม่สำเร็จ")
+      toast.error("เชื่อมต่อไม่สำเร็จ")
     } finally {
       setIsSaving(false)
     }
   }
 
   const handleChange = (field: keyof TaxProfileData, value: number | boolean) => {
-    setProfile(prev => ({ ...prev, [field]: value }))
+    setProfile(prev => ({ ...prev, [field]: typeof value === 'number' && !Number.isFinite(value) ? 0 : value }))
   }
+
+  const extractSliderVal = (v: unknown) =>
+    Array.isArray(v) ? Number(v[0]) || 0 : Number(v) || 0
 
   const handleUseActual = (field: 'gpf' | 'ssf' | 'rmf' | 'thaiEsg') => {
     if (!actualInvestments) return
@@ -213,9 +247,16 @@ export default function TaxPlannerPage() {
                     <h3 className="text-sm sm:text-base font-semibold">รายได้ประเมินทั้งปี</h3>
                   </div>
                   <div className="space-y-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3.5">
-                    <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">
-                      คำนวณเงินเดือนข้าราชการตามปีภาษี (ม.ค.–ธ.ค.)
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">
+                        กรอกเงินเดือนจริงตามปีภาษี (ม.ค.–ธ.ค.) — คำนวณ % ให้อัตโนมัติ
+                      </p>
+                      {salaryBreakdown.pctYear !== null && salaryBreakdown.pctYear !== 0 && (
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${salaryBreakdown.pctYear > 0 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-rose-500/15 text-rose-700 dark:text-rose-300"}`}>
+                          ทั้งปี {salaryBreakdown.pctYear > 0 ? "+" : ""}{salaryBreakdown.pctYear.toFixed(2)}%
+                        </span>
+                      )}
+                    </div>
                     <div className="grid grid-cols-3 gap-2">
                       <div className="space-y-1">
                         <Label className="text-[10px] sm:text-[11px] text-muted-foreground whitespace-nowrap">ม.ค.–มี.ค. (×3)</Label>
@@ -232,6 +273,7 @@ export default function TaxPlannerPage() {
                             applyCivilSalary(v, salaryMid, salaryQ4, extraIncome)
                           }}
                         />
+                        <p className="text-[10px] text-muted-foreground">ฐานเดิม</p>
                       </div>
                       <div className="space-y-1">
                         <Label className="text-[10px] sm:text-[11px] text-muted-foreground whitespace-nowrap">เม.ย.–ก.ย. (×6)</Label>
@@ -239,7 +281,7 @@ export default function TaxPlannerPage() {
                           type="number"
                           step="0.001"
                           min="0"
-                          placeholder="20280"
+                          placeholder="20880"
                           className="bg-background px-2 text-xs sm:text-sm tabular-nums"
                           value={salaryMid}
                           onChange={(e) => {
@@ -248,6 +290,9 @@ export default function TaxPlannerPage() {
                             applyCivilSalary(salaryQ1, v, salaryQ4, extraIncome)
                           }}
                         />
+                        <p className={`text-[10px] font-semibold tabular-nums ${salaryBreakdown.pctApr && salaryBreakdown.pctApr > 0 ? "text-emerald-600 dark:text-emerald-400" : salaryBreakdown.pctApr && salaryBreakdown.pctApr < 0 ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"}`}>
+                          {salaryBreakdown.pctApr !== null ? `${salaryBreakdown.pctApr >= 0 ? "+" : ""}${salaryBreakdown.pctApr.toFixed(2)}%` : "—"}
+                        </p>
                       </div>
                       <div className="space-y-1">
                         <Label className="text-[10px] sm:text-[11px] text-muted-foreground whitespace-nowrap">ต.ค.–ธ.ค. (×3)</Label>
@@ -255,7 +300,7 @@ export default function TaxPlannerPage() {
                           type="number"
                           step="0.001"
                           min="0"
-                          placeholder="21000"
+                          placeholder="21500"
                           className="bg-background px-2 text-xs sm:text-sm tabular-nums"
                           value={salaryQ4}
                           onChange={(e) => {
@@ -264,8 +309,12 @@ export default function TaxPlannerPage() {
                             applyCivilSalary(salaryQ1, salaryMid, v, extraIncome)
                           }}
                         />
+                        <p className={`text-[10px] font-semibold tabular-nums ${salaryBreakdown.pctOct && salaryBreakdown.pctOct > 0 ? "text-emerald-600 dark:text-emerald-400" : salaryBreakdown.pctOct && salaryBreakdown.pctOct < 0 ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"}`}>
+                          {salaryBreakdown.pctOct !== null ? `${salaryBreakdown.pctOct >= 0 ? "+" : ""}${salaryBreakdown.pctOct.toFixed(2)}%` : "—"}
+                        </p>
                       </div>
                     </div>
+
                     <div className="space-y-1">
                       <Label className="text-[11px] text-muted-foreground">รายได้อื่น / เงินตกเบิกทั้งปี (ไม่บังคับ)</Label>
                       <Input
@@ -358,7 +407,7 @@ export default function TaxPlannerPage() {
                         value={[profile.providentFund]} 
                         max={Math.min(500000, Math.round(taxResult.totalIncome * 0.3))} 
                         step={100} 
-                        onValueChange={(v: any) => handleChange('providentFund', v[0])} 
+                        onValueChange={(v: any) => handleChange('providentFund', extractSliderVal(v))} 
                       />
                       <Input 
                         type="number"
@@ -393,7 +442,7 @@ export default function TaxPlannerPage() {
                         value={[profile.ssf]} 
                         max={Math.min(200000, taxResult.totalIncome * 0.3)} 
                         step={100} 
-                        onValueChange={(v: any) => handleChange('ssf', v[0])} 
+                        onValueChange={(v: any) => handleChange('ssf', extractSliderVal(v))} 
                       />
                       <Input 
                         type="number"
@@ -434,7 +483,7 @@ export default function TaxPlannerPage() {
                         value={[profile.rmf]} 
                         max={Math.min(500000, taxResult.totalIncome * 0.3)} 
                         step={100} 
-                        onValueChange={(v: any) => handleChange('rmf', v[0])} 
+                        onValueChange={(v: any) => handleChange('rmf', extractSliderVal(v))} 
                       />
                       <Input 
                         type="number" 
@@ -472,7 +521,7 @@ export default function TaxPlannerPage() {
                         value={[profile.thaiEsg]} 
                         max={Math.min(300000, taxResult.totalIncome * 0.3)} 
                         step={100} 
-                        onValueChange={(v: any) => handleChange('thaiEsg', v[0])} 
+                        onValueChange={(v: any) => handleChange('thaiEsg', extractSliderVal(v))} 
                       />
                       <Input 
                         type="number" 
@@ -517,7 +566,7 @@ export default function TaxPlannerPage() {
                         value={[profile.lifeInsurance]} 
                         max={100000} 
                         step={100} 
-                        onValueChange={(v: any) => handleChange('lifeInsurance', v[0])} 
+                        onValueChange={(v: any) => handleChange('lifeInsurance', extractSliderVal(v))} 
                       />
                       <Input 
                         type="number" 
@@ -545,7 +594,7 @@ export default function TaxPlannerPage() {
                         value={[profile.healthInsurance]} 
                         max={25000} 
                         step={100} 
-                        onValueChange={(v: any) => handleChange('healthInsurance', v[0])} 
+                        onValueChange={(v: any) => handleChange('healthInsurance', extractSliderVal(v))} 
                       />
                       <Input 
                         type="number" 
@@ -577,7 +626,7 @@ export default function TaxPlannerPage() {
                         value={[profile.pensionInsurance]} 
                         max={Math.min(200000, taxResult.totalIncome * 0.15)} 
                         step={100} 
-                        onValueChange={(v: any) => handleChange('pensionInsurance', v[0])} 
+                        onValueChange={(v: any) => handleChange('pensionInsurance', extractSliderVal(v))} 
                       />
                       <Input 
                         type="number" 
@@ -762,6 +811,98 @@ export default function TaxPlannerPage() {
         </div>
 
       </div>
+
+      {/* Yearly Income Tracker */}
+      {yearlyHistory.length > 0 && (
+        <Card className="border-border/60 bg-card/90 shadow-sm">
+          <CardHeader className="pb-2 pt-4 px-4">
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <TrendingUp className="h-4 w-4 text-emerald-500" />
+              ติดตามรายได้รายปี
+            </CardTitle>
+            <CardDescription className="text-xs">
+              เปรียบเทียบรายได้ประเมินจากแผนภาษีกับรายรับที่ติ๊กรับจริงในแต่ละปี (แตะที่ปีเพื่อสลับแผนภาษี)
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-4 pt-2 space-y-4">
+            <div className="h-[200px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={yearlyHistory.map((r) => ({
+                    yearLabel: `ปี ${r.year + 543}`,
+                    รายได้ประเมิน: r.estimatedIncome,
+                    รับจริง: r.actualIncome,
+                  }))}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-muted" />
+                  <XAxis dataKey="yearLabel" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v) =>
+                      v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : `${Math.round(v / 1000)}k`
+                    }
+                  />
+                  <RechartsTooltip
+                    formatter={(value: any, name: any) => [formatCurrency(Number(value) || 0), name]}
+                    contentStyle={{ borderRadius: '10px', fontSize: '12px' }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Bar dataKey="รายได้ประเมิน" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="รับจริง" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="space-y-1.5">
+              {[...yearlyHistory].reverse().map((row) => {
+                const isSelected = String(row.year) === selectedYear
+                return (
+                  <button
+                    key={row.year}
+                    type="button"
+                    onClick={() => setSelectedYear(String(row.year))}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      isSelected
+                        ? "border-emerald-500/50 bg-emerald-500/10"
+                        : "border-border/50 bg-background/60 hover:bg-muted/50"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-foreground">
+                        ปี {row.year + 543}
+                        {row.growthPct !== null && (
+                          <span
+                            className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                              row.growthPct >= 0
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                            }`}
+                          >
+                            {row.growthPct >= 0 ? "+" : ""}
+                            {row.growthPct}%
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground tabular-nums">
+                        รับจริง {formatCurrency(row.actualIncome)} · กบข. {formatCurrency(row.gpf)}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-bold tabular-nums text-foreground">
+                        {formatCurrency(row.estimatedIncome)}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">ประเมิน/ปี</p>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

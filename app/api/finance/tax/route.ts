@@ -1,8 +1,30 @@
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 
 export const dynamic = 'force-dynamic'
+
+const taxProfileUpdateSchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100),
+  estimatedIncome: z.coerce.number().min(0).default(0),
+  bonus: z.coerce.number().min(0).default(0),
+  hasSpouse: z.boolean().default(false),
+  childrenCount: z.coerce.number().int().min(0).default(0),
+  parentsCount: z.coerce.number().int().min(0).default(0),
+  providentFund: z.coerce.number().min(0).default(0),
+  lifeInsurance: z.coerce.number().min(0).default(0),
+  healthInsurance: z.coerce.number().min(0).default(0),
+  pensionInsurance: z.coerce.number().min(0).default(0),
+  ssf: z.coerce.number().min(0).default(0),
+  rmf: z.coerce.number().min(0).default(0),
+  thaiEsg: z.coerce.number().min(0).default(0),
+  socialSecurity: z.coerce.number().min(0).default(0),
+  homeLoanInterest: z.coerce.number().min(0).default(0),
+  donations: z.coerce.number().min(0).default(0),
+  eduDonations: z.coerce.number().min(0).default(0),
+  otherDeductions: z.coerce.number().min(0).default(0),
+})
 
 export async function GET(req: Request) {
   const session = await auth()
@@ -104,6 +126,62 @@ export async function GET(req: Request) {
     })
   }
 
+  // Yearly income history from TaxProfile + settled INCOME transactions (no migration required)
+  const [allProfiles, allIncomeTxs] = await Promise.all([
+    prisma.taxProfile.findMany({
+      where: { userId: session.user.id },
+      orderBy: { year: 'asc' },
+      select: { year: true, estimatedIncome: true, bonus: true, providentFund: true },
+    }),
+    prisma.transaction.findMany({
+      where: { userId: session.user.id, type: 'INCOME', isSettled: true },
+      select: { date: true, amount: true },
+    }),
+  ])
+
+  const actualByYear = new Map<number, number>()
+  allIncomeTxs.forEach((tx) => {
+    const y = new Date(tx.date).getUTCFullYear()
+    actualByYear.set(y, (actualByYear.get(y) || 0) + tx.amount)
+  })
+
+  const profileByYear = new Map<number, { estimatedIncome: number; gpf: number }>()
+  allProfiles.forEach((p) => {
+    profileByYear.set(p.year, {
+      estimatedIncome: (p.estimatedIncome || 0) + (p.bonus || 0),
+      gpf: p.providentFund || 0,
+    })
+  })
+
+  const yearsSet = new Set<number>([...profileByYear.keys(), ...actualByYear.keys()])
+  const sortedYears = Array.from(yearsSet).sort((a, b) => a - b)
+
+  const yearlyHistory = sortedYears.map((y, idx) => {
+    const prof = profileByYear.get(y)
+    const estimatedIncome = Math.round((prof?.estimatedIncome ?? 0) * 100) / 100
+    const actualIncome = Math.round((actualByYear.get(y) ?? 0) * 100) / 100
+    const gpf = Math.round((prof?.gpf ?? 0) * 100) / 100
+    const primary = estimatedIncome > 0 ? estimatedIncome : actualIncome
+    const prevYear = idx > 0 ? sortedYears[idx - 1] : null
+    const prevProf = prevYear !== null ? profileByYear.get(prevYear) : null
+    const prevPrimary =
+      prevYear !== null
+        ? (prevProf?.estimatedIncome ?? 0) > 0
+          ? prevProf!.estimatedIncome
+          : actualByYear.get(prevYear) ?? 0
+        : 0
+    const growthPct =
+      prevPrimary > 0 ? Math.round(((primary - prevPrimary) / prevPrimary) * 1000) / 10 : null
+
+    return {
+      year: y,
+      estimatedIncome,
+      actualIncome,
+      gpf,
+      growthPct,
+    }
+  })
+
   return NextResponse.json({
     profile,
     actualInvestments: {
@@ -111,7 +189,8 @@ export async function GET(req: Request) {
       ssf: Math.round(actualSsf * 100) / 100,
       rmf: Math.round(actualRmf * 100) / 100,
       thaiEsg: Math.round(actualThaiEsg * 100) / 100,
-    }
+    },
+    yearlyHistory,
   })
 }
 
@@ -121,30 +200,36 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const body = await req.json()
-  const { year, ...data } = body
+  try {
+    const body = await req.json()
+    const parsed = taxProfileUpdateSchema.parse(body)
+    const { year, ...data } = parsed
 
-  if (!year) {
-    return NextResponse.json({ error: 'Year is required' }, { status: 400 })
-  }
-
-  // อัปเดตหรือสร้าง TaxProfile
-  const profile = await prisma.taxProfile.upsert({
-    where: {
-      userId_year: {
+    // Explicitly whitelisted fields only (strips id, userId, createdAt, updatedAt)
+    const profile = await prisma.taxProfile.upsert({
+      where: {
+        userId_year: {
+          userId: session.user.id,
+          year,
+        },
+      },
+      update: data,
+      create: {
         userId: session.user.id,
-        year: year
-      }
-    },
-    update: {
-      ...data
-    },
-    create: {
-      userId: session.user.id,
-      year: year,
-      ...data
-    }
-  })
+        year,
+        ...data,
+      },
+    })
 
-  return NextResponse.json(profile)
+    return NextResponse.json(profile)
+  } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 })
+    }
+    console.error('Tax profile save error:', error)
+    return NextResponse.json(
+      { error: error?.message || 'บันทึกแผนภาษีไม่สำเร็จ' },
+      { status: 500 }
+    )
+  }
 }
