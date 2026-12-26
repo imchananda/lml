@@ -171,13 +171,23 @@ export async function GET(req: Request) {
     }),
     prisma.transaction.findMany({
       where: { userId: userId, type: 'INCOME', isSettled: true },
-      select: { date: true, amount: true },
+      select: {
+        date: true,
+        amount: true,
+        description: true,
+        note: true,
+        category: { select: { name: true } },
+      },
     }),
   ])
 
+  // Count only civil-servant salary (exclude side/other income even if under same category)
+  const GOV_SALARY_RE = /(ข้าราชการ|ราชการ)/i
   const actualByYear = new Map<number, number>()
   const monthlyByYear = new Map<number, number[]>()
   allIncomeTxs.forEach((tx) => {
+    const label = `${tx.description || ''} ${tx.note || ''}`
+    if (!GOV_SALARY_RE.test(label)) return
     const dt = new Date(tx.date)
     const y = dt.getUTCFullYear()
     const m = dt.getUTCMonth() // 0..11
