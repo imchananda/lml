@@ -72,6 +72,8 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
   const [payAmount, setPayAmount] = useState("")
   const [payNote, setPayNote] = useState("")
   const [logTransaction, setLogTransaction] = useState(true)
+  const [applyInterest, setApplyInterest] = useState(true)
+  const [customInterest, setCustomInterest] = useState("")
 
   const fetchDebts = useCallback(async () => {
     try {
@@ -142,17 +144,22 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
           amount: amt,
           note: payNote.trim() || undefined,
           logTransaction,
+          applyInterest,
+          customInterest: customInterest.trim() !== "" ? Number(customInterest) : undefined,
         }),
       })
       if (!res.ok) throw new Error()
+      const data = await res.json()
+      const bd = data?.lastBreakdown
       toast.success(
-        logTransaction
-          ? "บันทึกการชำระหนี้และลงรายจ่ายเดือนนี้ให้แล้ว"
+        bd
+          ? `ตัดเงินต้น ฿${bd.principalPaid.toLocaleString()} · ดอกเบี้ย ฿${bd.interestPaid.toLocaleString()} (คงเหลือ ฿${bd.nextBalance.toLocaleString()})`
           : "บันทึกการชำระหนี้เรียบร้อยแล้ว"
       )
       setPayDebt(null)
       setPayAmount("")
       setPayNote("")
+      setCustomInterest("")
       fetchDebts()
       onChanged?.()
     } catch {
@@ -405,6 +412,9 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
                             setPayAmount(debt.minimumPayment > 0 ? String(debt.minimumPayment) : "")
                             setPayNote("")
                             setLogTransaction(true)
+                            const estInt = Math.round(debt.currentBalance * (debt.interestRate / 100 / 12) * 100) / 100
+                            setApplyInterest(debt.interestRate > 0)
+                            setCustomInterest(debt.interestRate > 0 ? String(estInt) : "0")
                           }}
                         >
                           บันทึกการจ่าย
@@ -534,7 +544,7 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
           </DialogHeader>
           <form onSubmit={handleRecordPayment} className="space-y-3">
             <div className="space-y-1">
-              <Label htmlFor="pay-amount">จำนวนเงินที่จ่าย (บาท)</Label>
+              <Label htmlFor="pay-amount">จำนวนเงินที่จ่ายรวม (บาท)</Label>
               <Input
                 id="pay-amount"
                 type="number"
@@ -546,6 +556,68 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
                 placeholder="0"
               />
             </div>
+
+            {payDebt && (() => {
+              const totalPay = Number(payAmount) || 0
+              const autoInt = Math.round(payDebt.currentBalance * (payDebt.interestRate / 100 / 12) * 100) / 100
+              const intUsed = applyInterest
+                ? Math.min(totalPay, customInterest.trim() !== "" ? Math.max(0, Number(customInterest) || 0) : autoInt)
+                : 0
+              const prinUsed = Math.round(Math.max(0, totalPay - intUsed) * 100) / 100
+              const nextBal = Math.round(Math.max(0, payDebt.currentBalance - prinUsed) * 100) / 100
+
+              return (
+                <div className="space-y-2 rounded-xl border border-border/60 bg-muted/40 p-3 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={applyInterest}
+                      onChange={(e) => setApplyInterest(e.target.checked)}
+                      className="h-4 w-4 accent-rose-600"
+                    />
+                    <span>คิดดอกเบี้ยลดต้นลดดอก ({payDebt.interestRate}%/ปี)</span>
+                  </label>
+
+                  {applyInterest && (
+                    <div className="space-y-1">
+                      <Label htmlFor="pay-interest" className="text-[11px] text-muted-foreground">
+                        ดอกเบี้ยรอบนี้ (คำนวณอัตโนมัติ ฿{autoInt.toLocaleString()} — ปรับตามใบแจ้งหนี้ได้)
+                      </Label>
+                      <Input
+                        id="pay-interest"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={customInterest}
+                        onChange={(e) => setCustomInterest(e.target.value)}
+                        className="h-9 bg-background text-xs tabular-nums"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-2 border-t border-border/50 pt-2 text-center">
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">ดอกเบี้ย</p>
+                      <p className="font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                        ฿{intUsed.toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">ตัดเงินต้น</p>
+                      <p className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                        ฿{prinUsed.toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">คงเหลือใหม่</p>
+                      <p className="font-bold tabular-nums text-rose-600 dark:text-rose-400">
+                        ฿{nextBal.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
             <div className="space-y-1">
               <Label htmlFor="pay-note">หมายเหตุ (ไม่บังคับ)</Label>
               <Input

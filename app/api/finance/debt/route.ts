@@ -24,7 +24,21 @@ const payDebtSchema = z.object({
   note: z.string().optional(),
   date: z.string().optional().transform((s) => (s ? new Date(s) : new Date())),
   logTransaction: z.boolean().optional().default(true),
+  applyInterest: z.boolean().optional().default(true),
+  customInterest: z.number().min(0).optional(),
 })
+
+function round2(n: number) {
+  return Math.round(n * 100) / 100
+}
+
+function parsePrincipalFromNote(note: string | null | undefined, fallbackAmount: number): number {
+  if (!note) return fallbackAmount
+  const m = note.match(/เงินต้น\s*฿?([\d,]+(?:\.\d+)?)/)
+  if (!m) return fallbackAmount
+  const val = Number(m[1].replace(/,/g, ''))
+  return Number.isFinite(val) && val >= 0 ? val : fallbackAmount
+}
 
 const updateDebtSchema = z.object({
   id: z.string().min(1),
@@ -108,7 +122,20 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 })
       }
 
-      const nextBalance = Math.max(0, existing.currentBalance - parsed.amount)
+      // Reducing-balance (ลดต้นลดดอก) calculation
+      const monthlyRate = existing.interestRate / 100 / 12
+      const autoInterest = round2(existing.currentBalance * monthlyRate)
+      const interestPaid = parsed.applyInterest
+        ? round2(Math.min(parsed.amount, parsed.customInterest ?? autoInterest))
+        : 0
+      const principalPaid = round2(Math.max(0, parsed.amount - interestPaid))
+      const nextBalance = round2(Math.max(0, existing.currentBalance - principalPaid))
+
+      const baseNote = parsed.note?.trim() || `ชำระหนี้ ${existing.name}`
+      const breakdownNote =
+        interestPaid > 0
+          ? `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()} | ดอกเบี้ย ฿${interestPaid.toLocaleString()}]`
+          : `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()}]`
 
       const updated = await prisma.$transaction(async (tx) => {
         const payment = await tx.debtPayment.create({
@@ -116,7 +143,7 @@ export async function PATCH(req: Request) {
             debtId: existing.id,
             amount: parsed.amount,
             date: parsed.date,
-            note: parsed.note || `ชำระหนี้ ${existing.name}`,
+            note: breakdownNote,
           },
         })
 
@@ -141,7 +168,7 @@ export async function PATCH(req: Request) {
               amount: parsed.amount,
               type: 'EXPENSE',
               description: `ชำระหนี้: ${existing.name}`,
-              note: parsed.note || 'บันทึกอัตโนมัติจากการชำระหนี้',
+              note: breakdownNote,
               date: parsed.date,
               isSettled: true,
               linkedDebtId: existing.id,
@@ -150,7 +177,7 @@ export async function PATCH(req: Request) {
           })
         }
 
-        return debt
+        return { ...debt, lastBreakdown: { interestPaid, principalPaid, nextBalance } }
       })
 
       return NextResponse.json(updated)
@@ -211,10 +238,11 @@ export async function DELETE(req: Request) {
         await tx.transaction.deleteMany({
           where: { userId, linkedDebtPaymentId: payment.id },
         })
+        const restoreAmount = parsePrincipalFromNote(payment.note, payment.amount)
         await tx.debt.update({
           where: { id: payment.debtId },
           data: {
-            currentBalance: Math.min(payment.debt.totalAmount, payment.debt.currentBalance + payment.amount),
+            currentBalance: round2(Math.min(payment.debt.totalAmount, payment.debt.currentBalance + restoreAmount)),
             asOfDate: new Date(),
           },
         })
