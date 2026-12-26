@@ -90,12 +90,23 @@ export default function TaxPlannerPage() {
             ? { ...defaultProfile, ...data.profile, socialSecurity: 0 }
             : { ...defaultProfile, ...data, socialSecurity: 0 }
           setProfile(loaded)
-          const monthlyAvg = loaded.estimatedIncome > 0 ? Math.round((loaded.estimatedIncome / 12) * 100) / 100 : 0
-          const initVal = monthlyAvg > 0 ? String(monthlyAvg) : ""
-          setSalaryQ1(initVal)
-          setSalaryMid(initVal)
-          setSalaryQ4(initVal)
-          setExtraIncome("0")
+          const hasBreakdown =
+            Number(loaded.salaryQ1 || 0) > 0 ||
+            Number(loaded.salaryMid || 0) > 0 ||
+            Number(loaded.salaryQ4 || 0) > 0
+          if (hasBreakdown) {
+            setSalaryQ1(Number(loaded.salaryQ1) > 0 ? String(loaded.salaryQ1) : "")
+            setSalaryMid(Number(loaded.salaryMid) > 0 ? String(loaded.salaryMid) : "")
+            setSalaryQ4(Number(loaded.salaryQ4) > 0 ? String(loaded.salaryQ4) : "")
+            setExtraIncome(Number(loaded.extraIncome || 0) > 0 ? String(loaded.extraIncome) : "0")
+          } else {
+            const monthlyAvg = loaded.estimatedIncome > 0 ? Math.round((loaded.estimatedIncome / 12) * 100) / 100 : 0
+            const initVal = monthlyAvg > 0 ? String(monthlyAvg) : ""
+            setSalaryQ1(initVal)
+            setSalaryMid(initVal)
+            setSalaryQ4(initVal)
+            setExtraIncome("0")
+          }
           if (data.actualInvestments) {
             setActualInvestments(data.actualInvestments)
           } else {
@@ -137,7 +148,15 @@ export default function TaxPlannerPage() {
       const res = await fetch('/api/finance/tax', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...profile, year: Number(selectedYear), socialSecurity: 0 })
+        body: JSON.stringify({
+          ...profile,
+          year: Number(selectedYear),
+          salaryQ1: Number(salaryQ1) || 0,
+          salaryMid: Number(salaryMid) || 0,
+          salaryQ4: Number(salaryQ4) || 0,
+          extraIncome: Number(extraIncome) || 0,
+          socialSecurity: 0,
+        })
       })
       const payload = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -786,27 +805,6 @@ export default function TaxPlannerPage() {
               </CardContent>
             </Card>
 
-            {/* Smart Advice Card */}
-            <Card className="border border-blue-500/20 bg-blue-500/5 shadow-md">
-              <CardContent className="p-5 flex gap-4">
-                <div className="shrink-0 mt-1">
-                  <Info className="w-5 h-5 text-blue-500" />
-                </div>
-                <div className="space-y-2">
-                  <h4 className="font-semibold text-blue-700 dark:text-blue-400">คำแนะนำอัจฉริยะ</h4>
-                  <p className="text-sm text-blue-600/80 dark:text-blue-300/80 leading-relaxed">
-                    ฐานภาษีปัจจุบันของคุณคือ <strong className="text-blue-700 dark:text-blue-300">{taxResult.marginalTaxRate}%</strong> 
-                    {' '}หมายความว่าทุกๆ 1,000 บาทที่คุณนำไปซื้อ RMF/SSF/Thai ESG หรือประกัน คุณจะได้เงินคืนถึง <strong>{taxResult.marginalTaxRate * 10} บาท</strong>
-                    {bracketProgress > 80 && (
-                      <span className="block mt-2 font-medium text-orange-600 dark:text-orange-400">
-                        ⚠️ เงินได้สุทธิของคุณใกล้ทะลุฐานภาษีถัดไปแล้ว ลองพิจารณาเพิ่มค่าลดหย่อนเพื่อรักษาฐานภาษีนี้ไว้!
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
           </div>
         </div>
 
@@ -903,6 +901,27 @@ export default function TaxPlannerPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Smart Advice Card (bottom) */}
+      <Card className="border border-blue-500/20 bg-blue-500/5 shadow-sm">
+        <CardContent className="p-4 flex gap-3">
+          <div className="shrink-0 mt-0.5">
+            <Info className="w-5 h-5 text-blue-500" />
+          </div>
+          <div className="space-y-1.5">
+            <h4 className="text-sm font-semibold text-blue-700 dark:text-blue-400">คำแนะนำอัจฉริยะ</h4>
+            <p className="text-xs sm:text-sm text-blue-600/80 dark:text-blue-300/80 leading-relaxed">
+              ฐานภาษีปัจจุบันของคุณคือ <strong className="text-blue-700 dark:text-blue-300">{taxResult.marginalTaxRate}%</strong>
+              {' '}หมายความว่าทุกๆ 1,000 บาทที่คุณนำไปซื้อ RMF/Thai ESG หรือประกัน คุณจะได้เงินคืนถึง <strong>{taxResult.marginalTaxRate * 10} บาท</strong>
+              {bracketProgress > 80 && (
+                <span className="block mt-1.5 font-medium text-orange-600 dark:text-orange-400">
+                  ⚠️ เงินได้สุทธิของคุณใกล้ทะลุฐานภาษีถัดไปแล้ว ลองพิจารณาเพิ่มค่าลดหย่อนเพื่อรักษาฐานภาษีนี้ไว้!
+                </span>
+              )}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

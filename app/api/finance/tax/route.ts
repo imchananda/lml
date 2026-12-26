@@ -1,4 +1,4 @@
-import { auth } from '@/auth'
+import { getCurrentUserId } from '@/lib/auth-helper'
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -8,6 +8,10 @@ export const dynamic = 'force-dynamic'
 const taxProfileUpdateSchema = z.object({
   year: z.coerce.number().int().min(2000).max(2100),
   estimatedIncome: z.coerce.number().min(0).default(0),
+  salaryQ1: z.coerce.number().min(0).default(0),
+  salaryMid: z.coerce.number().min(0).default(0),
+  salaryQ4: z.coerce.number().min(0).default(0),
+  extraIncome: z.coerce.number().min(0).default(0),
   bonus: z.coerce.number().min(0).default(0),
   hasSpouse: z.boolean().default(false),
   childrenCount: z.coerce.number().int().min(0).default(0),
@@ -27,8 +31,8 @@ const taxProfileUpdateSchema = z.object({
 })
 
 export async function GET(req: Request) {
-  const session = await auth()
-  if (!session?.user?.id) {
+  const userId = await getCurrentUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -39,7 +43,7 @@ export async function GET(req: Request) {
   let profile = await prisma.taxProfile.findUnique({
     where: {
       userId_year: {
-        userId: session.user.id,
+        userId: userId,
         year: year
       }
     }
@@ -50,7 +54,7 @@ export async function GET(req: Request) {
     // ประมาณการรายได้จาก Transaction ที่เป็น INCOME ในปีนั้น (เป็นตัวอย่างเบื้องต้น)
     const incomeTransactions = await prisma.transaction.findMany({
       where: {
-        userId: session.user.id,
+        userId: userId,
         type: 'INCOME',
         date: {
           gte: new Date(Date.UTC(year, 0, 1)),
@@ -59,11 +63,12 @@ export async function GET(req: Request) {
       }
     })
     
-    const estimatedIncome = incomeTransactions.reduce((sum, tx) => sum + tx.amount, 0) || (session.user as any).monthlyIncome * 12 || 0;
+    const userRecord = await prisma.user.findUnique({ where: { id: userId }, select: { monthlyIncome: true } })
+    const estimatedIncome = incomeTransactions.reduce((sum, tx) => sum + tx.amount, 0) || (userRecord?.monthlyIncome || 0) * 12 || 0;
 
     profile = await prisma.taxProfile.create({
       data: {
-        userId: session.user.id,
+        userId: userId,
         year: year,
         estimatedIncome: estimatedIncome,
         bonus: 0,
@@ -81,7 +86,7 @@ export async function GET(req: Request) {
         lt: new Date(Date.UTC(year + 1, 0, 1))
       },
       investment: {
-        userId: session.user.id
+        userId: userId
       }
     },
     include: {
@@ -109,7 +114,7 @@ export async function GET(req: Request) {
   if (actualGpf === 0) {
     const gpfTxs = await prisma.transaction.findMany({
       where: {
-        userId: session.user.id,
+        userId: userId,
         type: 'EXPENSE',
         isSettled: true,
         date: {
@@ -129,12 +134,12 @@ export async function GET(req: Request) {
   // Yearly income history from TaxProfile + settled INCOME transactions (no migration required)
   const [allProfiles, allIncomeTxs] = await Promise.all([
     prisma.taxProfile.findMany({
-      where: { userId: session.user.id },
+      where: { userId: userId },
       orderBy: { year: 'asc' },
       select: { year: true, estimatedIncome: true, bonus: true, providentFund: true },
     }),
     prisma.transaction.findMany({
-      where: { userId: session.user.id, type: 'INCOME', isSettled: true },
+      where: { userId: userId, type: 'INCOME', isSettled: true },
       select: { date: true, amount: true },
     }),
   ])
@@ -195,8 +200,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const session = await auth()
-  if (!session?.user?.id) {
+  const userId = await getCurrentUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -209,13 +214,13 @@ export async function POST(req: Request) {
     const profile = await prisma.taxProfile.upsert({
       where: {
         userId_year: {
-          userId: session.user.id,
+          userId: userId,
           year,
         },
       },
       update: data,
       create: {
-        userId: session.user.id,
+        userId: userId,
         year,
         ...data,
       },

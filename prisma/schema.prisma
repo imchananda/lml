@@ -367,6 +367,10 @@ model TaxProfile {
   
   // รายได้ประเมิน
   estimatedIncome   Float    @default(0) 
+  salaryQ1          Float    @default(0) // ม.ค.–มี.ค. (3 เดือน)
+  salaryMid         Float    @default(0) // เม.ย.–ก.ย. (6 เดือน)
+  salaryQ4          Float    @default(0) // ต.ค.–ธ.ค. (3 เดือน)
+  extraIncome       Float    @default(0) // รายได้อื่น/ตกเบิกทั้งปี
   bonus             Float    @default(0)
   
   // ค่าลดหย่อนครอบครัว
