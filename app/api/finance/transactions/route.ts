@@ -25,6 +25,20 @@ const updateLinkSchema = z.object({
   linkedDebtId: z.string().nullable().optional(),
 })
 
+function round2(n: number) {
+  return Math.round(n * 100) / 100
+}
+
+function parsePrincipalFromNote(note: string | null | undefined, fallbackAmount: number): number {
+  if (!note) return fallbackAmount
+  const m = note.match(/เงินต้น\s*฿?([\d,]+(?:\.\d+)?)/)
+  if (!m) return fallbackAmount
+  const val = Number(m[1].replace(/,/g, ''))
+  return Number.isFinite(val) && val >= 0 ? val : fallbackAmount
+}
+
+const DEBT_KEYWORD_RE = /(สินเชื่อ|หนี้|ผ่อน|ชำระหนี้|บัตรเครดิต|กู้|loan|debt)/i
+
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
@@ -160,7 +174,10 @@ export async function PATCH(req: Request) {
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 
     // Verify ownership
-    const existing = await prisma.transaction.findUnique({ where: { id } })
+    const existing = await prisma.transaction.findUnique({
+      where: { id },
+      include: { category: { select: { name: true } } },
+    })
     if (!existing || existing.userId !== userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
@@ -213,6 +230,7 @@ export async function PATCH(req: Request) {
       const updated = await prisma.$transaction(async (tx) => {
         let nextSavingTxId = existing.linkedSavingTxId
         let nextDebtPaymentId = existing.linkedDebtPaymentId
+        let nextLinkedDebtId = existing.linkedDebtId
         let syncAction: 'DEPOSITED' | 'DEPOSIT_REVERSED' | 'DEBT_PAID' | 'DEBT_REVERSED' | null = null
 
         if (isSettled && !existing.isSettled) {
@@ -236,24 +254,57 @@ export async function PATCH(req: Request) {
               nextSavingTxId = sTx.id
               syncAction = 'DEPOSITED'
             }
-          } else if (existing.linkedDebtId && !existing.linkedDebtPaymentId) {
-            const debt = await tx.debt.findUnique({ where: { id: existing.linkedDebtId } })
-            if (debt && debt.userId === userId) {
+          } else if (!existing.linkedDebtPaymentId && existing.type === 'EXPENSE' && !existing.linkedPotId) {
+            // Resolve explicit linkedDebtId OR smart auto-match by keyword (loan/สินเชื่อ/หนี้/ผ่อน)
+            let targetDebt = existing.linkedDebtId
+              ? await tx.debt.findUnique({ where: { id: existing.linkedDebtId } })
+              : null
+
+            if (!targetDebt) {
+              const labelText = `${existing.description || ''} ${existing.note || ''} ${existing.category?.name || ''}`
+              if (DEBT_KEYWORD_RE.test(labelText)) {
+                const activeDebts = await tx.debt.findMany({
+                  where: { userId, isActive: true },
+                  orderBy: { createdAt: 'desc' },
+                })
+                if (activeDebts.length === 1) {
+                  targetDebt = activeDebts[0]
+                } else if (activeDebts.length > 1) {
+                  const lowerLabel = labelText.toLowerCase()
+                  targetDebt =
+                    activeDebts.find((d) => lowerLabel.includes(d.name.toLowerCase())) || null
+                }
+              }
+            }
+
+            if (targetDebt && targetDebt.userId === userId) {
+              // Reducing-balance (ลดต้นลดดอก) calculation matching /api/finance/debt
+              const autoInterest = round2(targetDebt.currentBalance * (targetDebt.interestRate / 100 / 12))
+              const interestPaid = round2(Math.min(existing.amount, autoInterest))
+              const principalPaid = round2(Math.max(0, existing.amount - interestPaid))
+              const nextBalance = round2(Math.max(0, targetDebt.currentBalance - principalPaid))
+              const baseNote = `ชำระหนี้อัตโนมัติจาก: ${existing.description || 'รายรับ-รายจ่าย'}`
+              const breakdownNote =
+                interestPaid > 0
+                  ? `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()} | ดอกเบี้ย ฿${interestPaid.toLocaleString()}]`
+                  : `${baseNote} [เงินต้น ฿${principalPaid.toLocaleString()}]`
+
               const payment = await tx.debtPayment.create({
                 data: {
-                  debtId: debt.id,
+                  debtId: targetDebt.id,
                   amount: existing.amount,
                   date: existing.date,
-                  note: `ชำระหนี้อัตโนมัติจาก: ${existing.description || 'รายรับ-รายจ่าย'}`,
+                  note: breakdownNote,
                 },
               })
               await tx.debt.update({
-                where: { id: debt.id },
+                where: { id: targetDebt.id },
                 data: {
-                  currentBalance: Math.max(0, debt.currentBalance - existing.amount),
+                  currentBalance: nextBalance,
                   asOfDate: existing.date,
                 },
               })
+              nextLinkedDebtId = targetDebt.id
               nextDebtPaymentId = payment.id
               syncAction = 'DEBT_PAID'
             }
@@ -285,10 +336,11 @@ export async function PATCH(req: Request) {
             if (payment) {
               const debt = await tx.debt.findUnique({ where: { id: payment.debtId } })
               if (debt && debt.userId === userId) {
+                const restoreAmount = parsePrincipalFromNote(payment.note, payment.amount)
                 await tx.debt.update({
                   where: { id: debt.id },
                   data: {
-                    currentBalance: Math.min(debt.totalAmount, debt.currentBalance + payment.amount),
+                    currentBalance: round2(Math.min(debt.totalAmount, debt.currentBalance + restoreAmount)),
                     asOfDate: new Date(),
                   },
                 })
@@ -304,6 +356,7 @@ export async function PATCH(req: Request) {
           where: { id },
           data: {
             isSettled,
+            linkedDebtId: nextLinkedDebtId,
             linkedSavingTxId: nextSavingTxId,
             linkedDebtPaymentId: nextDebtPaymentId,
           },
