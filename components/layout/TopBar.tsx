@@ -29,6 +29,7 @@ import {
   Calendar,
   Trophy,
   Landmark,
+  RefreshCw,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getActiveModule, type ModuleType } from "./ModuleSwitcher"
@@ -123,6 +124,7 @@ export function TopBar() {
   const activeModule = getActiveModule(pathname)
 
   const [notifOpen, setNotifOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [notifications, setNotifications] = useState<any[]>([])
   const [userProfile, setUserProfile] = useState<{ name: string | null; image: string | null } | null>(null)
 
@@ -197,6 +199,14 @@ export function TopBar() {
       return ((parts[0][0] || "") + (parts[1][0] || "")).toUpperCase()
     }
     return trimmed.slice(0, 2).toUpperCase()
+  }
+
+  const handleGlobalRefresh = () => {
+    setRefreshing(true)
+    window.dispatchEvent(new Event("profile-updated"))
+    setTimeout(() => {
+      window.location.reload()
+    }, 150)
   }
 
   // Dynamic logo & active sub-pill styling per module
@@ -285,6 +295,16 @@ export function TopBar() {
 
         {/* Right: Utilities */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={handleGlobalRefresh}
+            aria-label="รีเฟรชข้อมูลทั้งหน้า"
+            title="รีเฟรช"
+            className="flex h-9 w-9 touch-manipulation items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+          >
+            <RefreshCw className={cn("h-4.5 w-4.5", refreshing && "animate-spin text-emerald-500")} />
+          </button>
+
           <button
             type="button"
             onClick={() => setNotifOpen(!notifOpen)}
