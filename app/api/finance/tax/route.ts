@@ -39,8 +39,8 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const year = Number(searchParams.get('year')) || new Date().getFullYear()
 
-  // ดึงข้อมูล TaxProfile ของปีที่ระบุ ถ้าไม่มีให้สร้างใหม่ (upsert ไม่ได้เพราะยังไม่มี)
-  let profile = await prisma.taxProfile.findUnique({
+  // ดึงข้อมูล TaxProfile ของปีที่ระบุ (ถ้ายังไม่มี ให้คืนค่าเริ่มต้นในหน่วยความจำเท่านั้น ไม่สร้างแถวเปล่าลง DB จนกว่าผู้ใช้จะกดบันทึก)
+  const existingProfile = await prisma.taxProfile.findUnique({
     where: {
       userId_year: {
         userId: userId,
@@ -49,9 +49,10 @@ export async function GET(req: Request) {
     }
   })
 
-  // ถ้ายังไม่เคยมี ให้คืนค่าเริ่มต้น (หรือจะ create เลยก็ได้)
-  if (!profile) {
-    // ประมาณการรายได้จาก Transaction ที่เป็น INCOME ในปีนั้น (เป็นตัวอย่างเบื้องต้น)
+  let profile: Record<string, any>
+  if (existingProfile) {
+    profile = existingProfile
+  } else {
     const incomeTransactions = await prisma.transaction.findMany({
       where: {
         userId: userId,
@@ -62,19 +63,40 @@ export async function GET(req: Request) {
         }
       }
     })
-    
     const userRecord = await prisma.user.findUnique({ where: { id: userId }, select: { monthlyIncome: true } })
-    const estimatedIncome = incomeTransactions.reduce((sum, tx) => sum + tx.amount, 0) || (userRecord?.monthlyIncome || 0) * 12 || 0;
+    const estimatedIncome =
+      incomeTransactions.reduce((sum, tx) => sum + tx.amount, 0) ||
+      (userRecord?.monthlyIncome || 0) * 12 ||
+      0
 
-    profile = await prisma.taxProfile.create({
-      data: {
-        userId: userId,
-        year: year,
-        estimatedIncome: estimatedIncome,
-        bonus: 0,
-        socialSecurity: 0, // ข้าราชการไม่มีประกันสังคม
-      }
-    })
+    profile = {
+      id: '',
+      userId,
+      year,
+      estimatedIncome,
+      salaryQ1: 0,
+      salaryMid: 0,
+      salaryQ4: 0,
+      extraIncome: 0,
+      bonus: 0,
+      hasSpouse: false,
+      childrenCount: 0,
+      parentsCount: 0,
+      providentFund: 0,
+      lifeInsurance: 0,
+      healthInsurance: 0,
+      pensionInsurance: 0,
+      ssf: 0,
+      rmf: 0,
+      thaiEsg: 0,
+      socialSecurity: 0,
+      homeLoanInterest: 0,
+      donations: 0,
+      eduDonations: 0,
+      otherDeductions: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
   }
 
   // ดึงข้อมูลการลงทุนจริงๆ ในปีนั้นมาแสดงเป็น Actual
@@ -136,7 +158,16 @@ export async function GET(req: Request) {
     prisma.taxProfile.findMany({
       where: { userId: userId },
       orderBy: { year: 'asc' },
-      select: { year: true, estimatedIncome: true, bonus: true, providentFund: true },
+      select: {
+        year: true,
+        estimatedIncome: true,
+        salaryQ1: true,
+        salaryMid: true,
+        salaryQ4: true,
+        extraIncome: true,
+        bonus: true,
+        providentFund: true,
+      },
     }),
     prisma.transaction.findMany({
       where: { userId: userId, type: 'INCOME', isSettled: true },
@@ -145,27 +176,50 @@ export async function GET(req: Request) {
   ])
 
   const actualByYear = new Map<number, number>()
+  const monthlyByYear = new Map<number, number[]>()
   allIncomeTxs.forEach((tx) => {
-    const y = new Date(tx.date).getUTCFullYear()
+    const dt = new Date(tx.date)
+    const y = dt.getUTCFullYear()
+    const m = dt.getUTCMonth() // 0..11
     actualByYear.set(y, (actualByYear.get(y) || 0) + tx.amount)
+    const arr = monthlyByYear.get(y) || Array(12).fill(0)
+    arr[m] = Math.round((arr[m] + tx.amount) * 100) / 100
+    monthlyByYear.set(y, arr)
   })
 
-  const profileByYear = new Map<number, { estimatedIncome: number; gpf: number }>()
+  const profileByYear = new Map<
+    number,
+    {
+      estimatedIncome: number
+      salaryQ1: number
+      salaryMid: number
+      salaryQ4: number
+      extraIncome: number
+      gpf: number
+    }
+  >()
   allProfiles.forEach((p) => {
     profileByYear.set(p.year, {
       estimatedIncome: (p.estimatedIncome || 0) + (p.bonus || 0),
+      salaryQ1: p.salaryQ1 || 0,
+      salaryMid: p.salaryMid || 0,
+      salaryQ4: p.salaryQ4 || 0,
+      extraIncome: (p.extraIncome || 0) + (p.bonus || 0),
       gpf: p.providentFund || 0,
     })
   })
 
   const yearsSet = new Set<number>([...profileByYear.keys(), ...actualByYear.keys()])
-  const sortedYears = Array.from(yearsSet).sort((a, b) => a - b)
+  const sortedYears = Array.from(yearsSet)
+    .filter((y) => (profileByYear.get(y)?.estimatedIncome ?? 0) > 0 || (actualByYear.get(y) ?? 0) > 0)
+    .sort((a, b) => a - b)
 
   const yearlyHistory = sortedYears.map((y, idx) => {
     const prof = profileByYear.get(y)
     const estimatedIncome = Math.round((prof?.estimatedIncome ?? 0) * 100) / 100
     const actualIncome = Math.round((actualByYear.get(y) ?? 0) * 100) / 100
     const gpf = Math.round((prof?.gpf ?? 0) * 100) / 100
+    const monthlyActual = monthlyByYear.get(y) || Array(12).fill(0)
     const primary = estimatedIncome > 0 ? estimatedIncome : actualIncome
     const prevYear = idx > 0 ? sortedYears[idx - 1] : null
     const prevProf = prevYear !== null ? profileByYear.get(prevYear) : null
@@ -182,6 +236,11 @@ export async function GET(req: Request) {
       year: y,
       estimatedIncome,
       actualIncome,
+      salaryQ1: prof?.salaryQ1 ?? 0,
+      salaryMid: prof?.salaryMid ?? 0,
+      salaryQ4: prof?.salaryQ4 ?? 0,
+      extraIncome: prof?.extraIncome ?? 0,
+      monthlyActual,
       gpf,
       growthPct,
     }

@@ -12,15 +12,22 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
 import { Switch } from "@/components/ui/switch"
-import { Calculator, Save, TrendingDown, TrendingUp, Info, Shield, PiggyBank, Briefcase, Landmark, Home, Heart, GraduationCap, HeartPulse, Target, Sparkles, Loader2 } from "lucide-react"
+import { Calculator, Save, TrendingDown, TrendingUp, Info, Shield, PiggyBank, Briefcase, Landmark, Home, Heart, GraduationCap, HeartPulse, Target, Sparkles, Loader2, ChevronDown } from "lucide-react"
 import { TaxWaterfall } from "@/components/charts/TaxWaterfall"
 import { toast } from "sonner"
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from "recharts"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from "recharts"
+
+const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
 
 type YearlyIncomeRow = {
   year: number
   estimatedIncome: number
   actualIncome: number
+  salaryQ1?: number
+  salaryMid?: number
+  salaryQ4?: number
+  extraIncome?: number
+  monthlyActual?: number[]
   gpf: number
   growthPct: number | null
 }
@@ -50,6 +57,7 @@ export default function TaxPlannerPage() {
   const [profile, setProfile] = useState<TaxProfileData>(defaultProfile)
   const [actualInvestments, setActualInvestments] = useState<{gpf: number, ssf: number, rmf: number, thaiEsg: number} | null>(null)
   const [yearlyHistory, setYearlyHistory] = useState<YearlyIncomeRow[]>([])
+  const [expandedYear, setExpandedYear] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString())
@@ -826,7 +834,7 @@ export default function TaxPlannerPage() {
               ติดตามรายได้รายปี
             </CardTitle>
             <CardDescription className="text-xs">
-              เปรียบเทียบรายได้ประเมินจากแผนภาษีกับรายรับที่ติ๊กรับจริงในแต่ละปี (แตะที่ปีเพื่อสลับแผนภาษี)
+              แนวโน้มรายได้รวมแต่ละปีจากแผนภาษี (แตะที่ปีเพื่อสลับแผนภาษี)
             </CardDescription>
           </CardHeader>
           <CardContent className="p-4 pt-2 space-y-4">
@@ -835,8 +843,7 @@ export default function TaxPlannerPage() {
                 <BarChart
                   data={yearlyHistory.map((r) => ({
                     yearLabel: `ปี ${r.year + 543}`,
-                    รายได้ประเมิน: r.estimatedIncome,
-                    รับจริง: r.actualIncome,
+                    รายได้ทั้งปี: r.estimatedIncome > 0 ? r.estimatedIncome : r.actualIncome,
                   }))}
                   margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
                 >
@@ -851,57 +858,153 @@ export default function TaxPlannerPage() {
                     }
                   />
                   <RechartsTooltip
+                    cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
                     formatter={(value: any, name: any) => [formatCurrency(Number(value) || 0), name]}
                     contentStyle={{ borderRadius: '10px', fontSize: '12px' }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '11px' }} />
-                  <Bar dataKey="รายได้ประเมิน" fill="#10b981" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="รับจริง" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="รายได้ทั้งปี" fill="#10b981" radius={[8, 8, 0, 0]} maxBarSize={56} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {[...yearlyHistory].reverse().map((row) => {
                 const isSelected = String(row.year) === selectedYear
+                const isExpanded = expandedYear === row.year
+                const hasBreakdown =
+                  (row.salaryQ1 ?? 0) > 0 || (row.salaryMid ?? 0) > 0 || (row.salaryQ4 ?? 0) > 0
+                const avgMonthly = row.estimatedIncome > 0 ? Math.round((row.estimatedIncome / 12) * 100) / 100 : 0
+                const monthlyActual = row.monthlyActual || Array(12).fill(0)
+
+                const monthsData = THAI_MONTHS.map((label, m) => {
+                  const actual = Number(monthlyActual[m] || 0)
+                  if (actual > 0) {
+                    return { label, amount: actual, isActual: true }
+                  }
+                  const planned = hasBreakdown
+                    ? m <= 2
+                      ? row.salaryQ1 || 0
+                      : m <= 8
+                      ? row.salaryMid || 0
+                      : row.salaryQ4 || 0
+                    : avgMonthly
+                  return { label, amount: Math.round(planned * 100) / 100, isActual: false }
+                })
+
+                const extra = row.extraIncome || 0
+                const monthSum =
+                  Math.round((monthsData.reduce((s, d) => s + d.amount, 0) + extra) * 100) / 100
+
                 return (
-                  <button
+                  <div
                     key={row.year}
-                    type="button"
-                    onClick={() => setSelectedYear(String(row.year))}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    className={`overflow-hidden rounded-xl border transition ${
                       isSelected
-                        ? "border-emerald-500/50 bg-emerald-500/10"
-                        : "border-border/50 bg-background/60 hover:bg-muted/50"
+                        ? "border-emerald-500/50 bg-emerald-500/[0.06]"
+                        : "border-border/50 bg-background/60"
                     }`}
                   >
-                    <div className="min-w-0">
-                      <p className="font-bold text-foreground">
-                        ปี {row.year + 543}
-                        {row.growthPct !== null && (
-                          <span
-                            className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                              row.growthPct >= 0
-                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                            }`}
-                          >
-                            {row.growthPct >= 0 ? "+" : ""}
-                            {row.growthPct}%
-                          </span>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedYear((prev) => (prev === row.year ? null : row.year))}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition hover:bg-muted/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-foreground">
+                          ปี {row.year + 543}
+                          {row.growthPct !== null && (
+                            <span
+                              className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                row.growthPct >= 0
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                              }`}
+                            >
+                              {row.growthPct >= 0 ? "+" : ""}
+                              {row.growthPct}%
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground tabular-nums">
+                          กบข. {formatCurrency(row.gpf)}
+                          {row.actualIncome > 0 ? ` · ติ๊กรับจริง ${formatCurrency(row.actualIncome)}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="text-right">
+                          <p className="font-bold tabular-nums text-foreground">
+                            {formatCurrency(row.estimatedIncome > 0 ? row.estimatedIncome : row.actualIncome)}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">รายได้/ปี</p>
+                        </div>
+                        <ChevronDown
+                          className={`h-4 w-4 text-muted-foreground transition-transform ${
+                            isExpanded ? "rotate-180" : ""
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="space-y-2.5 border-t border-border/50 bg-background/75 p-3">
+                        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                          {monthsData.map((md) => (
+                            <div
+                              key={md.label}
+                              className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                                md.isActual
+                                  ? "border-blue-500/30 bg-blue-500/5"
+                                  : "border-border/40 bg-muted/30"
+                              }`}
+                            >
+                              <span className="flex items-center gap-1 font-medium text-muted-foreground">
+                                {md.label}
+                                {md.isActual && (
+                                  <span className="rounded bg-blue-500/15 px-1 py-0.2 text-[9px] font-semibold text-blue-600 dark:text-blue-400">
+                                    จริง
+                                  </span>
+                                )}
+                              </span>
+                              <span className="font-semibold tabular-nums text-foreground">
+                                ฿{md.amount.toLocaleString()}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        {extra > 0 && (
+                          <div className="flex items-center justify-between rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5 text-[11px]">
+                            <span className="font-medium text-amber-700 dark:text-amber-300">
+                              รายได้อื่น / ตกเบิกทั้งปี
+                            </span>
+                            <span className="font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                              +฿{extra.toLocaleString()}
+                            </span>
+                          </div>
                         )}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground tabular-nums">
-                        รับจริง {formatCurrency(row.actualIncome)} · กบข. {formatCurrency(row.gpf)}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-bold tabular-nums text-foreground">
-                        {formatCurrency(row.estimatedIncome)}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">ประเมิน/ปี</p>
-                    </div>
-                  </button>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2">
+                          <div className="text-xs">
+                            <span className="text-muted-foreground">รวมทั้งปี </span>
+                            <strong className="tabular-nums text-emerald-600 dark:text-emerald-400">
+                              {formatCurrency(monthSum)}
+                            </strong>
+                          </div>
+                          {!isSelected && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-[11px]"
+                              onClick={() => setSelectedYear(String(row.year))}
+                            >
+                              เปิดแผนภาษีปีนี้
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )
               })}
             </div>
