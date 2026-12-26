@@ -194,7 +194,35 @@ export async function DELETE(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const id = searchParams.get('id')
+    const kind = searchParams.get('kind')
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
+
+    // Delete a single payment entry atomically (restores debt balance + removes linked expense transaction)
+    if (kind === 'payment') {
+      const payment = await prisma.debtPayment.findUnique({
+        where: { id },
+        include: { debt: true },
+      })
+      if (!payment || payment.debt.userId !== userId) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.transaction.deleteMany({
+          where: { userId, linkedDebtPaymentId: payment.id },
+        })
+        await tx.debt.update({
+          where: { id: payment.debtId },
+          data: {
+            currentBalance: Math.min(payment.debt.totalAmount, payment.debt.currentBalance + payment.amount),
+            asOfDate: new Date(),
+          },
+        })
+        await tx.debtPayment.delete({ where: { id: payment.id } })
+      })
+
+      return NextResponse.json({ success: true })
+    }
 
     await prisma.debt.delete({ where: { id, userId } })
     return NextResponse.json({ success: true })

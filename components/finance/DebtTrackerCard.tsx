@@ -175,6 +175,19 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
     }
   }
 
+  const handleDeletePayment = async (paymentId: string) => {
+    if (!confirm("ต้องการลบประวัติการชำระนี้ใช่หรือไม่? (ระบบจะคืนยอดหนี้คงเหลือและลบรายจ่ายที่ผูกไว้อัตโนมัติ)")) return
+    try {
+      const res = await fetch(`/api/finance/debt?kind=payment&id=${paymentId}`, { method: "DELETE" })
+      if (!res.ok) throw new Error()
+      toast.success("ลบประวัติการชำระและคืนยอดหนี้เรียบร้อยแล้ว")
+      fetchDebts()
+      onChanged?.()
+    } catch {
+      toast.error("ลบประวัติการชำระไม่สำเร็จ")
+    }
+  }
+
   const totalRemaining = debts.reduce((s, d) => s + d.currentBalance, 0)
 
   const DebtFormFields = ({ initial }: { initial?: DebtItem }) => (
@@ -469,9 +482,19 @@ export function DebtTrackerCard({ onChanged }: { onChanged?: () => void }) {
                                     {new Date(p.date).toLocaleDateString("th-TH")}
                                   </p>
                                 </div>
-                                <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                                  -฿{p.amount.toLocaleString()}
-                                </span>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                                    -฿{p.amount.toLocaleString()}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label="ลบประวัติการชำระ"
+                                    onClick={() => handleDeletePayment(p.id)}
+                                    className="rounded-lg p-1 text-muted-foreground transition hover:bg-background hover:text-rose-500"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               </div>
                             ))
                           )}
