@@ -47,15 +47,16 @@ export async function POST(req: Request) {
         data: { savedAmount: newBalance }
       })
 
-      // 3. Mirror deposit into /finance/transactions (matching Debt 2-way link)
-      if (data.type === 'DEPOSIT' && data.logTransaction) {
+      // 3. Mirror deposit/withdraw into /finance/transactions (matching Debt 2-way link)
+      if (data.logTransaction) {
+        const isDeposit = data.type === 'DEPOSIT'
         await tx.transaction.create({
           data: {
             userId,
             amount: data.amount,
-            type: 'EXPENSE',
-            description: `ออมเงิน: ${pot.name}`,
-            note: data.note?.trim() || `ฝากเข้ากระปุก ${pot.name}`,
+            type: isDeposit ? 'EXPENSE' : 'INCOME',
+            description: `${isDeposit ? 'ออมเงิน' : 'ถอนเงินออม'}: ${pot.name}`,
+            note: data.note?.trim() || `${isDeposit ? 'ฝากเข้า' : 'ถอนจาก'}กระปุก ${pot.name}`,
             date: new Date(data.date),
             isSettled: true,
             linkedPotId: pot.id,

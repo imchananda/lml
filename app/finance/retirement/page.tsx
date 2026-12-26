@@ -12,8 +12,9 @@ import {
 } from "recharts"
 import {
   Loader2, Umbrella, TrendingUp, AlertTriangle,
-  CheckCircle2, Target, Zap, Info, ChevronRight
+  CheckCircle2, Target, Zap, Info, ChevronDown
 } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 type RetirementData = {
   currentAge: number
@@ -21,28 +22,33 @@ type RetirementData = {
   totalInvestments: number
 }
 
-// ─── Helper: Corpus calculation ───────────────────────────────
+const STORAGE_KEY = "lml_retirement_plan_v1"
+
+// ─── Helper: Corpus calculation (net of civil-servant pension) ───
 function calcCorpus(
   currentNestEgg: number,
   monthlyContrib: number,
-  monthlyExpense: number,
+  netMonthlyNeed: number,
   returnRate: number,
   inflationRate: number,
   retireAge: number,
   lifeExpectancy: number,
   currentAge: number,
+  targetOverride?: number | null,
 ) {
   const yearsToRetire = Math.max(retireAge - currentAge, 0)
   const yearsInRetirement = Math.max(lifeExpectancy - retireAge, 0)
   const realReturnRate = (returnRate - inflationRate) / 100
   const monthlyRealReturn = realReturnRate / 12
-  const annualExpense = monthlyExpense * 12
+  const annualNeed = netMonthlyNeed * 12
 
   let targetCorpus = 0
-  if (realReturnRate === 0) {
-    targetCorpus = annualExpense * yearsInRetirement
+  if (targetOverride && targetOverride > 0) {
+    targetCorpus = targetOverride
+  } else if (realReturnRate === 0) {
+    targetCorpus = annualNeed * yearsInRetirement
   } else {
-    targetCorpus = annualExpense * ((1 - Math.pow(1 + realReturnRate, -yearsInRetirement)) / realReturnRate)
+    targetCorpus = annualNeed * ((1 - Math.pow(1 + realReturnRate, -yearsInRetirement)) / realReturnRate)
   }
 
   let projectedCorpus = currentNestEgg
@@ -56,7 +62,7 @@ function calcCorpus(
       }
     } else {
       for (let m = 0; m < 12; m++) {
-        projectedCorpus = projectedCorpus * (1 + monthlyRealReturn) - monthlyExpense
+        projectedCorpus = projectedCorpus * (1 + monthlyRealReturn) - netMonthlyNeed
       }
     }
   }
@@ -80,18 +86,71 @@ function calcCorpus(
 export default function RetirementPage() {
   const [data, setData] = useState<RetirementData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [hydrated, setHydrated] = useState(false)
 
   // ─── Calculator State ───────────────────────────────────────
   const [retireAge, setRetireAge] = useState(60)
   const [lifeExpectancy, setLifeExpectancy] = useState(85)
   const [monthlyExpense, setMonthlyExpense] = useState(30000)
+  const [monthlyPension, setMonthlyPension] = useState(0)
   const [monthlyContribution, setMonthlyContribution] = useState(5000)
-  const [returnRate, setReturnRate] = useState(7)
-  const [inflationRate, setInflationRate] = useState(3)
+  const [returnRate, setReturnRate] = useState(6)
+  const [inflationRate, setInflationRate] = useState(2.5)
+  const [use4PctTarget, setUse4PctTarget] = useState(false)
+  const [showScenarios, setShowScenarios] = useState(false)
+
+  // Load saved preferences from localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw) {
+        const s = JSON.parse(raw)
+        if (typeof s.retireAge === "number") setRetireAge(s.retireAge)
+        if (typeof s.lifeExpectancy === "number") setLifeExpectancy(s.lifeExpectancy)
+        if (typeof s.monthlyExpense === "number") setMonthlyExpense(s.monthlyExpense)
+        if (typeof s.monthlyPension === "number") setMonthlyPension(s.monthlyPension)
+        if (typeof s.monthlyContribution === "number") setMonthlyContribution(s.monthlyContribution)
+        if (typeof s.returnRate === "number") setReturnRate(s.returnRate)
+        if (typeof s.inflationRate === "number") setInflationRate(s.inflationRate)
+        if (typeof s.use4PctTarget === "boolean") setUse4PctTarget(s.use4PctTarget)
+      }
+    } catch {}
+    setHydrated(true)
+  }, [])
+
+  // Persist changes to localStorage
+  useEffect(() => {
+    if (!hydrated) return
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          retireAge,
+          lifeExpectancy,
+          monthlyExpense,
+          monthlyPension,
+          monthlyContribution,
+          returnRate,
+          inflationRate,
+          use4PctTarget,
+        })
+      )
+    } catch {}
+  }, [
+    hydrated,
+    retireAge,
+    lifeExpectancy,
+    monthlyExpense,
+    monthlyPension,
+    monthlyContribution,
+    returnRate,
+    inflationRate,
+    use4PctTarget,
+  ])
 
   const fetchData = useCallback(async () => {
     try {
-      const res = await fetch('/api/finance/retirement')
+      const res = await fetch("/api/finance/retirement", { cache: "no-store" })
       if (res.ok) setData(await res.json())
     } catch {}
     setLoading(false)
@@ -102,20 +161,31 @@ export default function RetirementPage() {
   // ─── Safe defaults when data not yet loaded ──────────────────
   const currentAge = data?.currentAge ?? 30
   const currentNestEgg = (data?.totalSavings ?? 0) + (data?.totalInvestments ?? 0)
+  const netMonthlyNeed = Math.max(0, monthlyExpense - monthlyPension)
+  const corpus4pct = (netMonthlyNeed * 12) / 0.04
 
   // ─── Main Scenario ──────────────────────────────────────────
-  const main = calcCorpus(currentNestEgg, monthlyContribution, monthlyExpense, returnRate, inflationRate, retireAge, lifeExpectancy, currentAge)
+  const main = calcCorpus(
+    currentNestEgg,
+    monthlyContribution,
+    netMonthlyNeed,
+    returnRate,
+    inflationRate,
+    retireAge,
+    lifeExpectancy,
+    currentAge,
+    use4PctTarget ? corpus4pct : null
+  )
   const isOnTrack = main.corpusAtRetirement >= main.targetCorpus
-  const progressPct = main.targetCorpus > 0 ? Math.min((main.corpusAtRetirement / main.targetCorpus) * 100, 100) : 0
+  const progressPct =
+    main.targetCorpus > 0
+      ? Math.min((main.corpusAtRetirement / main.targetCorpus) * 100, 100)
+      : 100
   const gap = Math.max(main.requiredMonthly - monthlyContribution, 0)
 
-  // ─── 4% Safe Withdrawal Rate shortcut ──────────────────────
-  const corpus4pct = (monthlyExpense * 12) / 0.04
-
   // ─── Passive Income Crossover point ────────────────────────
-  // Passive income = corpus × realReturnRate / 12 per month
-  const crossoverAge = main.trajectoryData.findIndex(d => {
-    const passiveIncome = d.projected * ((returnRate - inflationRate) / 100 / 12)
+  const crossoverAge = main.trajectoryData.findIndex((d) => {
+    const passiveIncome = d.projected * ((returnRate - inflationRate) / 100 / 12) + monthlyPension
     return passiveIncome >= monthlyExpense
   })
   const crossoverPoint = crossoverAge >= 0 ? main.trajectoryData[crossoverAge]?.age : null
@@ -123,236 +193,361 @@ export default function RetirementPage() {
   // ─── 3 Scenario Comparison ──────────────────────────────────
   const scenarios = useMemo(() => [
     {
-      label: "Conservative (5%)",
+      label: "อนุรักษนิยม (5%)",
       color: "#64748b",
-      result: calcCorpus(currentNestEgg, monthlyContribution, monthlyExpense, 5, inflationRate, retireAge, lifeExpectancy, currentAge),
+      result: calcCorpus(
+        currentNestEgg,
+        monthlyContribution,
+        netMonthlyNeed,
+        5,
+        inflationRate,
+        retireAge,
+        lifeExpectancy,
+        currentAge,
+        use4PctTarget ? corpus4pct : null
+      ),
     },
     {
-      label: "Moderate (7%)",
+      label: "ปานกลาง (7%)",
       color: "#6366f1",
-      result: calcCorpus(currentNestEgg, monthlyContribution, monthlyExpense, 7, inflationRate, retireAge, lifeExpectancy, currentAge),
+      result: calcCorpus(
+        currentNestEgg,
+        monthlyContribution,
+        netMonthlyNeed,
+        7,
+        inflationRate,
+        retireAge,
+        lifeExpectancy,
+        currentAge,
+        use4PctTarget ? corpus4pct : null
+      ),
     },
     {
-      label: "Optimistic (10%)",
+      label: "เชิงรุก (10%)",
       color: "#10b981",
-      result: calcCorpus(currentNestEgg, monthlyContribution, monthlyExpense, 10, inflationRate, retireAge, lifeExpectancy, currentAge),
+      result: calcCorpus(
+        currentNestEgg,
+        monthlyContribution,
+        netMonthlyNeed,
+        10,
+        inflationRate,
+        retireAge,
+        lifeExpectancy,
+        currentAge,
+        use4PctTarget ? corpus4pct : null
+      ),
     },
-  ], [currentNestEgg, monthlyContribution, monthlyExpense, inflationRate, retireAge, lifeExpectancy, currentAge])
+  ], [
+    currentNestEgg,
+    monthlyContribution,
+    netMonthlyNeed,
+    inflationRate,
+    retireAge,
+    lifeExpectancy,
+    currentAge,
+    use4PctTarget,
+    corpus4pct,
+  ])
 
-  const scenarioBarData = scenarios.map(s => ({
+  const scenarioBarData = scenarios.map((s) => ({
     name: s.label,
-    "เงินก้อนที่จะมี": Math.round(s.result.corpusAtRetirement),
-    "เป้าหมาย": Math.round(main.targetCorpus),
-    fill: s.color,
+    เงินก้อนที่จะมี: Math.round(s.result.corpusAtRetirement),
+    เป้าหมาย: Math.round(main.targetCorpus),
   }))
 
   // ─── Guards (after all hooks) ────────────────────────────────
-  if (loading) return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-indigo-500" /></div>
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
+      </div>
+    )
+  }
   if (!data) return null
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-6xl mx-auto pb-16">
-
-      {/* ─── Header ─── */}
+    <div className="mx-auto max-w-6xl space-y-4 animate-in fade-in duration-300 pb-20">
+      {/* Compact Header */}
       <div>
-        <h2 className="text-3xl font-bold tracking-tight text-gradient inline-flex items-center gap-2">
-          <Umbrella className="h-8 w-8 text-indigo-500" /> วางแผนเกษียณ (Retirement Planner)
-        </h2>
-        <p className="text-muted-foreground mt-1">คำนวณเป้าหมายอิสรภาพทางการเงิน พยากรณ์เงินทุน และเปรียบเทียบสถานการณ์</p>
+        <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight text-foreground sm:text-2xl">
+          <Umbrella className="h-5 w-5 shrink-0 text-indigo-500 sm:h-6 sm:w-6" />
+          วางแผนเกษียณ
+        </h1>
+        <p className="hidden text-xs text-muted-foreground sm:block">
+          คำนวณเป้าหมายเงินก้อน ณ วันเกษียณ โดยนำเงินออม การลงทุน (รวม กบข.) และบำนาญข้าราชการมาคิดร่วมกัน
+        </p>
       </div>
 
-      {/* ─── Progress Toward Target ─── */}
-      <Card className="glass-card shadow-lg border-indigo-500/20 bg-gradient-to-r from-indigo-500/5 to-violet-500/5">
-        <CardContent className="pt-5 pb-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3">
+      {/* Top Progress + KPI Summary */}
+      <Card className="glass-card border-indigo-500/20 bg-gradient-to-r from-indigo-500/5 to-violet-500/5 shadow-sm">
+        <CardContent className="p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-sm text-muted-foreground">ความคืบหน้าสู่เป้าหมายเกษียณ</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                มีอยู่แล้ว ฿{currentNestEgg.toLocaleString()} จากเป้า ฿{Math.round(main.targetCorpus).toLocaleString()}
+              <p className="text-xs font-medium text-muted-foreground">
+                ความคืบหน้าสู่เป้าหมายเกษียณ {use4PctTarget ? "(กฎ 4%)" : "(ตามช่วงอายุ)"}
+              </p>
+              <p className="text-[11px] text-muted-foreground tabular-nums">
+                มีอยู่แล้ว ฿{Math.round(currentNestEgg).toLocaleString()} (ออม ฿{Math.round(data.totalSavings).toLocaleString()} + ลงทุน/กบข. ฿{Math.round(data.totalInvestments).toLocaleString()})
               </p>
             </div>
-            <div className={`text-3xl font-black ${isOnTrack ? 'text-emerald-500' : 'text-amber-500'}`}>
+            <div className={cn("text-xl font-black tabular-nums sm:text-2xl", isOnTrack ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>
               {progressPct.toFixed(1)}%
-              <span className="ml-2 text-sm font-medium">{isOnTrack ? '✅ On Track' : '⚠️ Off Track'}</span>
+              <span className="ml-1.5 text-xs font-semibold">
+                {isOnTrack ? "✓ ตามแผน" : "⚠ ยังไม่ถึงเป้า"}
+              </span>
             </div>
           </div>
-          <div className="w-full h-4 rounded-full bg-secondary overflow-hidden">
+
+          <div className="h-3 w-full overflow-hidden rounded-full bg-secondary">
             <div
-              className={`h-full rounded-full transition-all duration-1000 ${isOnTrack ? 'bg-gradient-to-r from-emerald-400 to-teal-500' : 'bg-gradient-to-r from-amber-400 to-orange-500'}`}
+              className={cn(
+                "h-full rounded-full transition-all duration-700",
+                isOnTrack
+                  ? "bg-gradient-to-r from-emerald-400 to-teal-500"
+                  : "bg-gradient-to-r from-amber-400 to-orange-500"
+              )}
               style={{ width: `${progressPct}%` }}
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="rounded-xl border border-border/50 bg-background/70 p-2.5">
+              <p className="text-[10px] text-muted-foreground">เป้าหมาย ณ อายุ {retireAge} ปี</p>
+              <p className="text-base font-black tabular-nums text-blue-600 dark:text-blue-400 sm:text-xl">
+                ฿{Math.round(main.targetCorpus).toLocaleString()}
+              </p>
+              <p className="text-[10px] text-muted-foreground tabular-nums">
+                ส่วนต่างต้องใช้ ฿{netMonthlyNeed.toLocaleString()}/ด.
+              </p>
+            </div>
+            <div className={cn("rounded-xl border p-2.5", isOnTrack ? "border-emerald-500/30 bg-emerald-500/5" : "border-amber-500/30 bg-amber-500/5")}>
+              <p className="text-[10px] text-muted-foreground">พยากรณ์ ณ อายุ {retireAge} ปี</p>
+              <p className={cn("text-base font-black tabular-nums sm:text-xl", isOnTrack ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>
+                ฿{Math.round(main.corpusAtRetirement).toLocaleString()}
+              </p>
+              <p className={cn("text-[10px] font-semibold tabular-nums", isOnTrack ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>
+                {isOnTrack
+                  ? `เกินเป้า ฿${Math.round(main.corpusAtRetirement - main.targetCorpus).toLocaleString()}`
+                  : `ขาดอีก ฿${Math.round(main.targetCorpus - main.corpusAtRetirement).toLocaleString()}`}
+              </p>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* ─── Main Grid ─── */}
-      <div className="grid gap-6 lg:grid-cols-3">
-
+      {/* Main Grid */}
+      <div className="grid gap-4 lg:grid-cols-3">
         {/* Input Panel */}
-        <div className="space-y-4 lg:col-span-1">
-          <Card className="glass-card shadow-lg border-indigo-500/20">
-            <CardHeader className="pb-4">
-              <CardTitle>ตัวแปรการคำนวณ</CardTitle>
-              <CardDescription>ปรับค่าเพื่อจำลองสถานการณ์</CardDescription>
+        <div className="lg:col-span-1">
+          <Card className="glass-card border-indigo-500/20 shadow-sm">
+            <CardHeader className="pb-3 pt-4 px-4">
+              <CardTitle className="text-base">ตัวแปรการคำนวณ</CardTitle>
+              <CardDescription className="text-xs">บันทึกอัตโนมัติในเครื่องนี้</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="space-y-2">
-                <div className="flex justify-between">
-                  <Label>อายุเกษียณ</Label>
-                  <span className="font-bold text-indigo-600">{retireAge} ปี</span>
-                </div>
-                <input type="range" className="w-full accent-indigo-500" min={currentAge + 1} max={80} step={1} value={retireAge} onChange={e => setRetireAge(Number(e.target.value))} />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{currentAge + 1}</span><span>80</span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex justify-between">
-                  <Label>อายุขัยที่วางแผน</Label>
-                  <span className="font-bold text-indigo-600">{lifeExpectancy} ปี</span>
-                </div>
-                <input type="range" className="w-full accent-indigo-500" min={retireAge + 1} max={120} step={1} value={lifeExpectancy} onChange={e => setLifeExpectancy(Number(e.target.value))} />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{retireAge + 1}</span><span>120</span>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>ค่าใช้จ่าย/เดือน หลังเกษียณ (฿)</Label>
-                <p className="text-xs text-muted-foreground">มูลค่าเงินปัจจุบัน (ระบบปรับเงินเฟ้อให้อัตโนมัติ)</p>
-                <Input type="number" value={monthlyExpense} onChange={e => setMonthlyExpense(Number(e.target.value))} />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>ออม/ลงทุนเพิ่มต่อเดือน (฿)</Label>
-                <Input type="number" value={monthlyContribution} onChange={e => setMonthlyContribution(Number(e.target.value))} />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/50">
+            <CardContent className="space-y-4 px-4 pb-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <Label className="text-xs">อายุเกษียณ</Label>
+                    <span className="font-bold text-indigo-600 dark:text-indigo-400">{retireAge}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="w-full accent-indigo-500"
+                    min={currentAge + 1}
+                    max={80}
+                    step={1}
+                    value={retireAge}
+                    onChange={(e) => setRetireAge(Number(e.target.value))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <Label className="text-xs">อายุขัย</Label>
+                    <span className="font-bold text-indigo-600 dark:text-indigo-400">{lifeExpectancy}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="w-full accent-indigo-500"
+                    min={retireAge + 1}
+                    max={120}
+                    step={1}
+                    value={lifeExpectancy}
+                    onChange={(e) => setLifeExpectancy(Number(e.target.value))}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <Label className="text-xs">ค่าใช้จ่าย/เดือน (฿)</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    value={monthlyExpense}
+                    onChange={(e) => setMonthlyExpense(Number(e.target.value))}
+                    className="text-sm tabular-nums"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">บำนาญข้าราชการ/ด. (฿)</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    value={monthlyPension}
+                    onChange={(e) => setMonthlyPension(Number(e.target.value))}
+                    placeholder="เช่น 20000"
+                    className="text-sm tabular-nums"
+                  />
+                </div>
+              </div>
+
+              {monthlyPension > 0 && (
+                <div className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  เงินก้อนต้องครอบคลุมส่วนต่าง: <strong>฿{netMonthlyNeed.toLocaleString()}/เดือน</strong>
+                  {netMonthlyNeed === 0 ? " (บำนาญครอบคลุมทั้งหมดแล้ว 🎉)" : ""}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label className="text-xs">ออม/ลงทุนเพิ่มต่อเดือน (฿)</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  min="0"
+                  value={monthlyContribution}
+                  onChange={(e) => setMonthlyContribution(Number(e.target.value))}
+                  className="text-sm tabular-nums"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 border-t border-border/50 pt-3">
+                <div className="space-y-1">
                   <Label className="text-xs">ผลตอบแทน/ปี (%)</Label>
-                  <Input type="number" value={returnRate} onChange={e => setReturnRate(Number(e.target.value))} />
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={returnRate}
+                    onChange={(e) => setReturnRate(Number(e.target.value))}
+                    className="text-sm tabular-nums"
+                  />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <Label className="text-xs">เงินเฟ้อ/ปี (%)</Label>
-                  <Input type="number" value={inflationRate} onChange={e => setInflationRate(Number(e.target.value))} />
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={inflationRate}
+                    onChange={(e) => setInflationRate(Number(e.target.value))}
+                    className="text-sm tabular-nums"
+                  />
                 </div>
               </div>
 
-              {/* 4% Rule Shortcut */}
-              <div className="p-3 rounded-xl border border-dashed border-indigo-500/30 bg-indigo-500/5 space-y-1.5">
+              {/* 4% Rule Toggle (working!) */}
+              <div className="space-y-1.5 rounded-xl border border-dashed border-indigo-500/30 bg-indigo-500/5 p-3">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                  <Zap className="h-3.5 w-3.5" /> กฎ 4% (Safe Withdrawal Rate)
+                  <Zap className="h-3.5 w-3.5" /> กฎ 4% (ถอนใช้ไม่หมดใน 30+ ปี)
                 </div>
-                <p className="text-xs text-muted-foreground">ถอนใช้ไม่เกิน 4%/ปี เงินจะไม่หมดใน 30+ ปี</p>
-                <p className="font-bold text-sm">เป้าหมาย: ฿{Math.round(corpus4pct).toLocaleString()}</p>
-                <Button variant="outline" size="sm" className="w-full h-7 text-xs border-indigo-500/30 text-indigo-600" onClick={() => {}}>
-                  ใช้ค่านี้เป็นเป้าหมาย <ChevronRight className="h-3 w-3 ml-1" />
+                <p className="text-xs font-bold tabular-nums">
+                  เป้าหมายกฎ 4%: ฿{Math.round(corpus4pct).toLocaleString()}
+                </p>
+                <Button
+                  type="button"
+                  variant={use4PctTarget ? "default" : "outline"}
+                  size="sm"
+                  className={cn(
+                    "h-8 w-full text-xs",
+                    use4PctTarget
+                      ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                      : "border-indigo-500/30 text-indigo-600 dark:text-indigo-400"
+                  )}
+                  onClick={() => setUse4PctTarget((v) => !v)}
+                >
+                  {use4PctTarget ? "กำลังใช้เป้าหมายกฎ 4% (แตะเพื่อสลับกลับ)" : "ใช้ค่านี้เป็นเป้าหมาย"}
                 </Button>
               </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Results + Chart Panel */}
-        <div className="space-y-6 lg:col-span-2">
-
-          {/* Summary Cards */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Card className="glass-card shadow-lg relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-5"><Target className="h-20 w-20 text-blue-500" /></div>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">เป้าหมายเงินก้อน ณ อายุ {retireAge} ปี</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-black text-blue-600 dark:text-blue-400">฿{Math.round(main.targetCorpus).toLocaleString()}</div>
-                <p className="text-xs text-muted-foreground mt-1">ใช้เดือนละ ฿{monthlyExpense.toLocaleString()} ไปอีก {main.yearsInRetirement} ปี (ปรับเงินเฟ้อแล้ว)</p>
-              </CardContent>
-            </Card>
-
-            <Card className={`glass-card shadow-lg relative overflow-hidden ${isOnTrack ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'}`}>
-              <div className="absolute top-0 right-0 p-4 opacity-5">
-                {isOnTrack ? <CheckCircle2 className="h-20 w-20 text-emerald-500" /> : <AlertTriangle className="h-20 w-20 text-amber-500" />}
-              </div>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">พยากรณ์ ณ อายุ {retireAge} ปี (ตามแผนปัจจุบัน)</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className={`text-3xl font-black ${isOnTrack ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                  ฿{Math.round(main.corpusAtRetirement).toLocaleString()}
-                </div>
-                {isOnTrack ? (
-                  <p className="text-xs text-emerald-600 font-medium mt-1">🎉 แผนปัจจุบันเข้าเป้าแล้ว! เหลือเกิน ฿{Math.round(main.corpusAtRetirement - main.targetCorpus).toLocaleString()}</p>
-                ) : (
-                  <p className="text-xs text-amber-600 font-medium mt-1">⚠️ ยังขาดอีก ฿{Math.round(main.targetCorpus - main.corpusAtRetirement).toLocaleString()}</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Passive Income Crossover Badge */}
+        {/* Chart & Action Plan */}
+        <div className="space-y-4 lg:col-span-2">
           {crossoverPoint && (
-            <div className="flex items-start gap-3 p-4 rounded-xl border border-violet-500/20 bg-violet-500/5">
-              <Zap className="h-5 w-5 text-violet-500 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-violet-700 dark:text-violet-400">
-                  จุดอิสรภาพทางการเงิน (Passive Income Crossover) — อายุ {crossoverPoint} ปี
+            <div className="flex items-start gap-2.5 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3.5">
+              <Zap className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" />
+              <div className="text-xs">
+                <p className="font-semibold text-violet-700 dark:text-violet-400">
+                  จุดอิสรภาพทางการเงิน — อายุ {crossoverPoint} ปี
                 </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  ผลตอบแทนพอร์ตของคุณจะแซงค่าใช้จ่ายรายเดือน (฿{monthlyExpense.toLocaleString()}) ที่อายุนี้ เงินจะ "งอก" เองโดยไม่ต้องทำงาน
+                <p className="mt-0.5 text-muted-foreground">
+                  ผลตอบแทนพอร์ต{monthlyPension > 0 ? " + บำนาญ" : ""}จะครอบคลุมค่าใช้จ่าย ฿{monthlyExpense.toLocaleString()}/เดือน ได้เองตั้งแต่อายุนี้
                 </p>
               </div>
             </div>
           )}
 
-          {/* Action Plan Banner */}
           {!isOnTrack && gap > 0 && (
-            <div className="flex items-start gap-4 p-5 rounded-xl border border-amber-500/20 bg-gradient-to-r from-amber-500/10 to-orange-500/10">
-              <TrendingUp className="h-7 w-7 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <h4 className="font-bold text-amber-800 dark:text-amber-400">แผนปรับปรุง (Action Plan)</h4>
-                <p className="text-sm text-amber-700/80 dark:text-amber-300/80 mt-1">
-                  ควรเพิ่มเงินออม/ลงทุนอีก{" "}
-                  <strong className="text-amber-600 dark:text-amber-400 text-base">฿{Math.round(gap).toLocaleString()}/เดือน</strong>
-                  {" "}(รวมเป็น ฿{Math.round(main.requiredMonthly).toLocaleString()}/เดือน) หรือลดค่าใช้จ่ายหลังเกษียณ หรือยืดอายุเกษียณออกไป
+            <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3.5">
+              <TrendingUp className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <div className="text-xs">
+                <h4 className="font-bold text-amber-800 dark:text-amber-400">คำแนะนำเพื่อเข้าเป้า</h4>
+                <p className="mt-0.5 text-amber-700/90 dark:text-amber-300/90">
+                  ควรออม/ลงทุนเพิ่มอีก{" "}
+                  <strong className="tabular-nums text-amber-700 dark:text-amber-300">
+                    ฿{Math.round(gap).toLocaleString()}/เดือน
+                  </strong>{" "}
+                  (รวมเป็น ฿{Math.round(main.requiredMonthly).toLocaleString()}/เดือน) หรือปรับลดค่าใช้จ่าย/ยืดอายุเกษียณ
                 </p>
               </div>
             </div>
           )}
 
-          {/* Trajectory Chart */}
-          <Card className="glass-card shadow-lg">
-            <CardHeader>
-              <CardTitle>พยากรณ์การเติบโตความมั่งคั่ง (Wealth Trajectory)</CardTitle>
-              <CardDescription>
-                สะสม (สีเขียว) → เกษียณ → ร่อยหรอ | เส้นประน้ำเงิน = เป้าหมาย | เส้นประม่วง = จุดเกษียณ
-                {crossoverPoint && ` | ⚡ อิสรภาพทางการเงิน อายุ ${crossoverPoint} ปี`}
+          <Card className="glass-card shadow-sm">
+            <CardHeader className="pb-2 pt-4 px-4">
+              <CardTitle className="text-base">กราฟเติบโตของเงินเกษียณ</CardTitle>
+              <CardDescription className="text-xs">
+                เส้นประน้ำเงิน = เป้าหมาย · เส้นประม่วง = จุดเกษียณ (อายุ {retireAge} ปี)
               </CardDescription>
             </CardHeader>
-            <CardContent className="h-[320px]">
+            <CardContent className="h-[260px] px-2 pb-4 sm:h-[300px] sm:px-4">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={main.trajectoryData} margin={{ top: 10, right: 10, left: 20, bottom: 0 }}>
+                <AreaChart data={main.trajectoryData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorProjected" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={isOnTrack ? '#10b981' : '#f59e0b'} stopOpacity={0.35} />
-                      <stop offset="95%" stopColor={isOnTrack ? '#10b981' : '#f59e0b'} stopOpacity={0} />
+                      <stop offset="5%" stopColor={isOnTrack ? "#10b981" : "#f59e0b"} stopOpacity={0.35} />
+                      <stop offset="95%" stopColor={isOnTrack ? "#10b981" : "#f59e0b"} stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-muted/30" />
-                  <XAxis dataKey="age" tick={{ fontSize: 11 }} tickMargin={8} minTickGap={15} label={{ value: 'อายุ (ปี)', position: 'insideBottomRight', offset: -5, fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={v => v >= 1_000_000 ? `฿${(v / 1_000_000).toFixed(1)}M` : `฿${(v / 1000).toFixed(0)}k`} />
-                  <RechartsTooltip
-                    formatter={(value: any) => [`฿${Math.round(value as number).toLocaleString()}`, 'ยอดเงินสะสม']}
-                    labelFormatter={label => `อายุ ${label} ปี`}
-                    contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(15,15,20,0.9)', color: '#fff' }}
+                  <XAxis dataKey="age" tick={{ fontSize: 11 }} tickMargin={6} minTickGap={15} />
+                  <YAxis
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v) =>
+                      v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : `${Math.round(v / 1000)}k`
+                    }
                   />
-                  <ReferenceLine x={retireAge} stroke="#6366f1" strokeDasharray="4 3" strokeWidth={1.5} label={{ position: 'top', value: '🎯 เกษียณ', fill: '#6366f1', fontSize: 11 }} />
+                  <RechartsTooltip
+                    formatter={(value: any) => [`฿${Math.round(value as number).toLocaleString()}`, "ยอดเงินสะสม"]}
+                    labelFormatter={(label) => `อายุ ${label} ปี`}
+                    contentStyle={{ borderRadius: "10px", fontSize: "12px" }}
+                  />
+                  <ReferenceLine x={retireAge} stroke="#6366f1" strokeDasharray="4 3" strokeWidth={1.5} />
                   {crossoverPoint && (
-                    <ReferenceLine x={crossoverPoint} stroke="#a855f7" strokeDasharray="4 3" strokeWidth={1.5} label={{ position: 'insideTopRight', value: '⚡', fill: '#a855f7', fontSize: 14 }} />
+                    <ReferenceLine x={crossoverPoint} stroke="#a855f7" strokeDasharray="4 3" strokeWidth={1.5} />
                   )}
                   <ReferenceLine y={main.targetCorpus} stroke="#3b82f6" strokeDasharray="4 3" strokeWidth={1.5} />
-                  <Area type="monotone" dataKey="projected" stroke={isOnTrack ? '#10b981' : '#f59e0b'} strokeWidth={2.5} fillOpacity={1} fill="url(#colorProjected)" dot={false} />
+                  <Area
+                    type="monotone"
+                    dataKey="projected"
+                    stroke={isOnTrack ? "#10b981" : "#f59e0b"}
+                    strokeWidth={2.5}
+                    fillOpacity={1}
+                    fill="url(#colorProjected)"
+                    dot={false}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </CardContent>
@@ -360,64 +555,72 @@ export default function RetirementPage() {
         </div>
       </div>
 
-      {/* ─── 3 Scenario Comparison ─────────────────────────────── */}
-      <Card className="glass-card shadow-lg border-slate-500/20 bg-gradient-to-br from-slate-500/5 to-indigo-500/5">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Info className="h-5 w-5 text-slate-500" />
-            เปรียบเทียบ 3 สถานการณ์ (Scenario Analysis)
-          </CardTitle>
-          <CardDescription>
-            ผลลัพธ์ที่แตกต่างตามสมมติฐานผลตอบแทน (Conservative / Moderate / Optimistic) เทียบกับเป้าหมาย ฿{Math.round(main.targetCorpus).toLocaleString()}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {/* Bar Chart */}
-          <div className="h-[220px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={scenarioBarData} margin={{ top: 10, right: 10, left: 20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-muted/30" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} tickFormatter={v => v >= 1_000_000 ? `฿${(v / 1_000_000).toFixed(1)}M` : `฿${(v / 1000).toFixed(0)}k`} />
-                <RechartsTooltip
-                  formatter={(v: any, name: any) => [`฿${Number(v).toLocaleString()}`, name]}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(15,15,20,0.9)', color: '#fff' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="เงินก้อนที่จะมี" radius={[6, 6, 0, 0]}
-                  fill="#6366f1"
-                  label={{ position: 'top', fontSize: 10, formatter: (v: any) => v >= 1_000_000 ? `฿${(v / 1_000_000).toFixed(1)}M` : `฿${(v / 1000).toFixed(0)}k` }}
-                />
-                <Bar dataKey="เป้าหมาย" radius={[6, 6, 0, 0]} fill="#3b82f620" stroke="#3b82f6" strokeWidth={1.5} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+      {/* Collapsible 3 Scenario Comparison */}
+      <Card className="glass-card overflow-hidden border-slate-500/20 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setShowScenarios((v) => !v)}
+          className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-bold text-foreground transition hover:bg-muted/30"
+        >
+          <span className="flex items-center gap-2">
+            <Info className="h-4 w-4 text-slate-500" />
+            เปรียบเทียบ 3 สถานการณ์ผลตอบแทน (5% / 7% / 10%)
+          </span>
+          <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", showScenarios && "rotate-180")} />
+        </button>
 
-          {/* Scenario Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {scenarios.map(s => {
-              const ok = s.result.corpusAtRetirement >= main.targetCorpus
-              return (
-                <div key={s.label} className={`p-4 rounded-xl border ${ok ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-rose-500/20 bg-rose-500/5'}`}>
-                  <p className="text-xs font-semibold" style={{ color: s.color }}>{s.label}</p>
-                  <p className="text-xl font-black mt-1">฿{Math.round(s.result.corpusAtRetirement).toLocaleString()}</p>
-                  <p className={`text-xs mt-1 font-medium ${ok ? 'text-emerald-600' : 'text-rose-500'}`}>
-                    {ok
-                      ? `✅ เกิน ฿${Math.round(s.result.corpusAtRetirement - main.targetCorpus).toLocaleString()}`
-                      : `❌ ขาด ฿${Math.round(main.targetCorpus - s.result.corpusAtRetirement).toLocaleString()}`}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    ออม {s.result.requiredMonthly > monthlyContribution
-                      ? `เพิ่ม ฿${Math.round(Math.max(s.result.requiredMonthly - monthlyContribution, 0)).toLocaleString()}/เดือน`
-                      : 'ตามแผนปัจจุบัน ✓'}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-        </CardContent>
+        {showScenarios && (
+          <CardContent className="space-y-4 border-t border-border/50 p-4">
+            <div className="h-[200px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={scenarioBarData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-muted/30" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v) =>
+                      v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : `${Math.round(v / 1000)}k`
+                    }
+                  />
+                  <RechartsTooltip
+                    cursor={{ fill: "rgba(148, 163, 184, 0.12)" }}
+                    formatter={(v: any, name: any) => [`฿${Number(v).toLocaleString()}`, name]}
+                    contentStyle={{ borderRadius: "10px", fontSize: "12px" }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  <Bar dataKey="เงินก้อนที่จะมี" radius={[6, 6, 0, 0]} fill="#6366f1" />
+                  <Bar dataKey="เป้าหมาย" radius={[6, 6, 0, 0]} fill="#3b82f625" stroke="#3b82f6" strokeWidth={1.5} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {scenarios.map((s) => {
+                const ok = s.result.corpusAtRetirement >= main.targetCorpus
+                return (
+                  <div
+                    key={s.label}
+                    className={cn(
+                      "rounded-xl border p-3",
+                      ok ? "border-emerald-500/20 bg-emerald-500/5" : "border-rose-500/20 bg-rose-500/5"
+                    )}
+                  >
+                    <p className="text-xs font-semibold" style={{ color: s.color }}>{s.label}</p>
+                    <p className="mt-0.5 text-lg font-black tabular-nums">
+                      ฿{Math.round(s.result.corpusAtRetirement).toLocaleString()}
+                    </p>
+                    <p className={cn("mt-0.5 text-[11px] font-semibold tabular-nums", ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500")}>
+                      {ok
+                        ? `✓ เกินเป้า ฿${Math.round(s.result.corpusAtRetirement - main.targetCorpus).toLocaleString()}`
+                        : `✗ ขาดอีก ฿${Math.round(main.targetCorpus - s.result.corpusAtRetirement).toLocaleString()}`}
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+          </CardContent>
+        )}
       </Card>
-
     </div>
   )
 }

@@ -1,44 +1,59 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { PiggyBank, Plus, Loader2, ArrowUpRight, ArrowDownRight, Edit2, Trash2, CheckCircle2, Target, Calendar } from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
+import { PiggyBank, Plus, Loader2, ArrowUpRight, ArrowDownRight, Edit2, Trash2, CheckCircle2, Target, Calendar, History } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 
-type SavingTransaction = { id: string; amount: number; type: 'DEPOSIT' | 'WITHDRAW'; date: string; note: string }
+type SavingTransaction = { id: string; amount: number; type: "DEPOSIT" | "WITHDRAW"; date: string; note: string }
 
 type SavingPot = {
-  id: string; name: string; targetAmount: number; savedAmount: number; term: 'SHORT' | 'MEDIUM' | 'LONG';
-  targetDate: string | null; icon: string | null; color: string; autoSaveAmount: number | null;
+  id: string
+  name: string
+  targetAmount: number
+  savedAmount: number
+  term: "SHORT" | "MEDIUM" | "LONG"
+  targetDate: string | null
+  icon: string | null
+  color: string
+  autoSaveAmount: number | null
   transactions: SavingTransaction[]
+}
+
+function calcMonthlyNeeded(remaining: number, targetDateStr: string | null): number | null {
+  if (remaining <= 0 || !targetDateStr) return null
+  const now = new Date()
+  const target = new Date(targetDateStr)
+  const months = (target.getFullYear() - now.getFullYear()) * 12 + (target.getMonth() - now.getMonth())
+  if (months <= 0) return remaining
+  return Math.ceil(remaining / months)
 }
 
 export default function SavingsPage() {
   const [pots, setPots] = useState<SavingPot[]>([])
   const [loading, setLoading] = useState(true)
   const [formLoading, setFormLoading] = useState(false)
-  
+
   // Dialog States
   const [openNew, setOpenNew] = useState(false)
   const [editPot, setEditPot] = useState<SavingPot | null>(null)
-  
+
   // Transaction Action States
   const [activePot, setActivePot] = useState<SavingPot | null>(null)
-  const [actionType, setActionType] = useState<'DEPOSIT' | 'WITHDRAW' | null>(null)
+  const [actionType, setActionType] = useState<"DEPOSIT" | "WITHDRAW" | null>(null)
   const [logTransaction, setLogTransaction] = useState(true)
-  
+
   // Drill-down State
   const [drillDownPot, setDrillDownPot] = useState<SavingPot | null>(null)
 
   const fetchData = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/finance/saving-pots', { cache: 'no-store' })
+      const res = await fetch("/api/finance/saving-pots", { cache: "no-store" })
       if (res.ok) setPots(await res.json())
     } catch {}
     setLoading(false)
@@ -48,47 +63,53 @@ export default function SavingsPage() {
 
   const totalSaved = pots.reduce((acc, p) => acc + p.savedAmount, 0)
   const totalTarget = pots.reduce((acc, p) => acc + p.targetAmount, 0)
+  const totalPct = totalTarget > 0 ? Math.min((totalSaved / totalTarget) * 100, 100) : 0
+  const totalRemaining = Math.max(0, totalTarget - totalSaved)
 
   const handlePotSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setFormLoading(true)
     const fd = new FormData(e.currentTarget)
-    
+
     try {
-      const rawSaved = fd.get('savedAmount')
+      const rawSaved = fd.get("savedAmount")
       const payload = {
         id: editPot?.id,
-        name: fd.get('name'),
-        targetAmount: Number(fd.get('targetAmount')),
-        savedAmount: rawSaved !== null && String(rawSaved).trim() !== '' ? Number(rawSaved) : 0,
-        term: fd.get('term'),
-        targetDate: fd.get('targetDate') || null,
-        color: fd.get('color') || '#10b981',
+        name: fd.get("name"),
+        targetAmount: Number(fd.get("targetAmount")),
+        savedAmount: rawSaved !== null && String(rawSaved).trim() !== "" ? Number(rawSaved) : 0,
+        term: fd.get("term"),
+        targetDate: fd.get("targetDate") || null,
+        color: fd.get("color") || "#10b981",
       }
-      
-      const res = await fetch('/api/finance/saving-pots', {
-        method: editPot ? 'PATCH' : 'POST', 
-        headers: { 'Content-Type': 'application/json' },
+
+      const res = await fetch("/api/finance/saving-pots", {
+        method: editPot ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       })
       if (!res.ok) throw new Error()
-      
-      toast.success(editPot ? 'อัปเดตกระปุกสำเร็จ!' : 'สร้างกระปุกออมเงินสำเร็จ!')
+
+      toast.success(editPot ? "อัปเดตกระปุกสำเร็จ!" : "สร้างกระปุกออมเงินสำเร็จ!")
       setOpenNew(false)
       setEditPot(null)
       fetchData()
-    } catch { toast.error('Failed to save saving pot') }
+    } catch {
+      toast.error("บันทึกกระปุกไม่สำเร็จ")
+    }
     setFormLoading(false)
   }
 
   const handleDeletePot = async (id: string) => {
-    if (!confirm('คุณแน่ใจหรือไม่ว่าต้องการลบกระปุกนี้? (ระบบจะซ่อนกระปุกนี้ แต่ประวัติการฝากถอนยังอยู่)')) return
+    if (!confirm("คุณแน่ใจหรือไม่ว่าต้องการลบกระปุกนี้? (ระบบจะซ่อนกระปุกนี้ แต่ประวัติการฝากถอนยังอยู่)")) return
     try {
-      const res = await fetch(`/api/finance/saving-pots?id=${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/finance/saving-pots?id=${id}`, { method: "DELETE" })
       if (!res.ok) throw new Error()
-      toast.success('ลบกระปุกสำเร็จ')
+      toast.success("ลบกระปุกสำเร็จ")
       fetchData()
-    } catch { toast.error('Failed to delete pot') }
+    } catch {
+      toast.error("ลบกระปุกไม่สำเร็จ")
+    }
   }
 
   const handleTransactionSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -96,218 +117,270 @@ export default function SavingsPage() {
     if (!activePot || !actionType) return
     setFormLoading(true)
     const fd = new FormData(e.currentTarget)
-    
+
     try {
-      const res = await fetch('/api/finance/saving-pots/transactions', {
-        method: 'POST', 
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          potId: activePot.id, 
-          amount: Number(fd.get('amount')), 
+      const res = await fetch("/api/finance/saving-pots/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          potId: activePot.id,
+          amount: Number(fd.get("amount")),
           type: actionType,
-          date: new Date(fd.get('date') as string).toISOString(),
-          note: fd.get('note'),
-          logTransaction: actionType === 'DEPOSIT' ? logTransaction : false,
+          date: new Date(fd.get("date") as string).toISOString(),
+          note: fd.get("note"),
+          logTransaction,
         }),
       })
       if (!res.ok) throw new Error()
-      toast.success(actionType === 'DEPOSIT' ? '💸 ฝากเงินสำเร็จ!' : '💵 ถอนเงินสำเร็จ!')
+      toast.success(actionType === "DEPOSIT" ? "ฝากเงินสำเร็จ!" : "ถอนเงินสำเร็จ!")
       setActivePot(null)
       setActionType(null)
       setLogTransaction(true)
-      
-      // If drill down is open, we should fetch again to update its tx list
+
       fetchData().then(() => {
         if (drillDownPot) {
-           fetch('/api/finance/saving-pots', { cache: 'no-store' }).then(r => r.json()).then(data => {
-              const updated = data.find((p: any) => p.id === drillDownPot.id)
+          fetch("/api/finance/saving-pots", { cache: "no-store" })
+            .then((r) => r.json())
+            .then((data) => {
+              const updated = data.find((p: SavingPot) => p.id === drillDownPot.id)
               if (updated) setDrillDownPot(updated)
-           })
+            })
         }
       })
-    } catch { toast.error('Failed to process transaction') }
+    } catch {
+      toast.error("บันทึกรายการไม่สำเร็จ")
+    }
     setFormLoading(false)
   }
 
   const handleDeleteTx = async (txId: string) => {
-    if (!confirm('ยืนยันลบรายการนี้? (ยอดเงินจะถูกคำนวณคืนอัตโนมัติ)')) return
+    if (!confirm("ยืนยันลบรายการนี้? (ยอดเงินและรายการที่ผูกจะถูกคืนให้อัตโนมัติ)")) return
     try {
-      const res = await fetch(`/api/finance/saving-pots/transactions?id=${txId}`, { method: 'DELETE' })
+      const res = await fetch(`/api/finance/saving-pots/transactions?id=${txId}`, { method: "DELETE" })
       if (!res.ok) throw new Error()
-      toast.success('ลบรายการสำเร็จ')
+      toast.success("ลบรายการสำเร็จ")
       fetchData().then(() => {
         if (drillDownPot) {
-           fetch('/api/finance/saving-pots').then(r => r.json()).then(data => {
-              const updated = data.find((p: any) => p.id === drillDownPot.id)
+          fetch("/api/finance/saving-pots", { cache: "no-store" })
+            .then((r) => r.json())
+            .then((data) => {
+              const updated = data.find((p: SavingPot) => p.id === drillDownPot.id)
               if (updated) setDrillDownPot(updated)
-           })
+            })
         }
       })
-    } catch { toast.error('Failed to delete transaction') }
+    } catch {
+      toast.error("ลบรายการไม่สำเร็จ")
+    }
   }
 
-  const colors = ['#10b981', '#3b82f6', '#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b']
+  const colors = ["#10b981", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899", "#f43f5e", "#f59e0b"]
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-gradient inline-block w-fit">Saving Pots 🐷</h2>
-          <p className="text-muted-foreground">จัดการเป้าหมายการออมเงินของคุณ</p>
+    <div className="mx-auto max-w-6xl space-y-4 animate-in fade-in duration-300 pb-20">
+      {/* Compact Header (1 row on mobile) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-1.5 truncate text-lg font-bold tracking-tight text-foreground sm:gap-2 sm:text-2xl">
+            <PiggyBank className="h-5 w-5 shrink-0 text-emerald-500 sm:h-6 sm:w-6" />
+            <span className="truncate">เงินออม</span>
+          </h1>
+          <p className="hidden text-xs text-muted-foreground sm:block">
+            จัดการกระปุกออมเงินและเชื่อมโยงกับรายรับ-รายจ่ายอัตโนมัติ
+          </p>
         </div>
-        
-        <div className="flex items-center gap-4">
-          <Dialog open={openNew} onOpenChange={(val) => { setOpenNew(val); if (!val) setEditPot(null); }}>
-            <DialogTrigger render={<Button className="bg-emerald-500 hover:bg-emerald-600 shadow-md text-white" />}>
-              <Plus className="mr-2 h-4 w-4" />สร้างกระปุกใหม่
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px] glass-card border-white/10">
-              <DialogHeader>
-                <DialogTitle>{editPot ? 'แก้ไขกระปุก' : 'สร้างกระปุกออมเงิน'}</DialogTitle>
-                <DialogDescription>ตั้งเป้าหมายและจำนวนเงินที่ต้องการเก็บ</DialogDescription>
-              </DialogHeader>
-              <form key={editPot?.id ?? "new"} onSubmit={handlePotSubmit} className="space-y-4 pt-4">
-                <div className="space-y-2">
-                  <Label>ชื่อเป้าหมาย / Goal Name</Label>
-                  <Input name="name" required defaultValue={editPot?.name || ""} placeholder="เช่น ทริปญี่ปุ่น, เงินสำรอง..." />
+
+        <Dialog open={openNew} onOpenChange={(val) => { setOpenNew(val); if (!val) setEditPot(null) }}>
+          <DialogTrigger
+            render={
+              <Button size="sm" className="h-9 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 sm:text-sm" />
+            }
+          >
+            <Plus className="mr-1 h-4 w-4" />
+            <span className="sm:hidden">เพิ่ม</span>
+            <span className="hidden sm:inline">สร้างกระปุกใหม่</span>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px] glass-card border-border/60">
+            <DialogHeader>
+              <DialogTitle>{editPot ? "แก้ไขกระปุก" : "สร้างกระปุกออมเงิน"}</DialogTitle>
+              <DialogDescription>ตั้งเป้าหมายและยอดเงินปัจจุบันที่มีอยู่แล้ว</DialogDescription>
+            </DialogHeader>
+            <form key={editPot?.id ?? "new"} onSubmit={handlePotSubmit} className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <Label>ชื่อเป้าหมาย</Label>
+                <Input name="name" required defaultValue={editPot?.name || ""} placeholder="เช่น เงินสำรองฉุกเฉิน, ทริปญี่ปุ่น" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>ยอดเป้าหมาย (฿)</Label>
+                  <Input name="targetAmount" type="number" step="0.001" required defaultValue={editPot?.targetAmount ?? ""} min="1" placeholder="50000" />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <Label>ยอดเงินเป้าหมาย (฿)</Label>
-                    <Input name="targetAmount" type="number" step="0.001" required defaultValue={editPot?.targetAmount ?? ""} min="1" placeholder="50000" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>ยอดเงินปัจจุบัน (฿)</Label>
-                    <Input name="savedAmount" type="number" step="0.001" min="0" defaultValue={editPot?.savedAmount ?? 0} placeholder="0" />
-                  </div>
+                <div className="space-y-1.5">
+                  <Label>ยอดเงินปัจจุบัน (฿)</Label>
+                  <Input name="savedAmount" type="number" step="0.001" min="0" defaultValue={editPot?.savedAmount ?? 0} placeholder="0" />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="saving-pot-term">ระยะเวลา / Term</Label>
-                  <select
-                    id="saving-pot-term"
-                    name="term"
-                    defaultValue={editPot?.term || 'SHORT'}
-                    className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-                  >
-                    <option value="SHORT">ระยะสั้น (&lt; 1 ปี)</option>
-                    <option value="MEDIUM">ระยะกลาง (1-3 ปี)</option>
-                    <option value="LONG">ระยะยาว (&gt; 3 ปี)</option>
-                  </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="saving-pot-term">ระยะเวลา</Label>
+                <select
+                  id="saving-pot-term"
+                  name="term"
+                  defaultValue={editPot?.term || "SHORT"}
+                  className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                >
+                  <option value="SHORT">ระยะสั้น (&lt; 1 ปี)</option>
+                  <option value="MEDIUM">ระยะกลาง (1-3 ปี)</option>
+                  <option value="LONG">ระยะยาว (&gt; 3 ปี)</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>สีประจำกระปุก</Label>
+                <div className="flex gap-2">
+                  {colors.map((c) => (
+                    <label key={c} className="cursor-pointer">
+                      <input type="radio" name="color" value={c} defaultChecked={(editPot?.color || "#10b981") === c} className="peer sr-only" />
+                      <div className="h-7 w-7 rounded-full border-2 border-transparent peer-checked:border-white peer-checked:ring-2 ring-emerald-500 transition-all shadow-sm" style={{ backgroundColor: c }} />
+                    </label>
+                  ))}
                 </div>
-                <div className="space-y-2">
-                  <Label>สีประจำกระปุก / Color</Label>
-                  <div className="flex gap-2">
-                    {colors.map(c => (
-                      <label key={c} className="cursor-pointer">
-                        <input type="radio" name="color" value={c} defaultChecked={(editPot?.color || '#10b981') === c} className="peer sr-only" />
-                        <div className="h-8 w-8 rounded-full border-2 border-transparent peer-checked:border-white peer-checked:ring-2 ring-emerald-500 transition-all shadow-sm" style={{ backgroundColor: c }} />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>วันที่ต้องการให้ถึงเป้าหมาย / Target Date (Optional)</Label>
-                  <Input name="targetDate" type="date" defaultValue={editPot?.targetDate ? new Date(editPot.targetDate).toISOString().split('T')[0] : ''} />
-                </div>
-                <Button type="submit" disabled={formLoading} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white h-12 rounded-xl shadow-lg mt-4">
-                  {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {editPot ? 'อัปเดตกระปุก' : 'สร้างกระปุก'}
-                </Button>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>วันที่ต้องการถึงเป้าหมาย (ไม่บังคับ)</Label>
+                <Input name="targetDate" type="date" defaultValue={editPot?.targetDate ? new Date(editPot.targetDate).toISOString().split("T")[0] : ""} />
+              </div>
+              <Button type="submit" disabled={formLoading} className="h-11 w-full rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">
+                {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {editPot ? "บันทึกการแก้ไข" : "สร้างกระปุก"}
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-emerald-500" /></div>
+        <div className="flex h-64 items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-emerald-500" />
+        </div>
       ) : (
         <>
           {pots.length > 0 && (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              <Card className="col-span-full md:col-span-1 glass-card shadow-lg shadow-emerald-500/5 bg-gradient-to-br from-emerald-500/10 to-teal-500/5 border-emerald-500/20">
-                <CardHeader className="pb-2"><CardTitle className="text-lg text-emerald-700 dark:text-emerald-400">Total Savings Overview</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="text-4xl font-bold text-emerald-600 dark:text-emerald-400">฿{totalSaved.toLocaleString()}</div>
-                  <div className="text-sm text-muted-foreground mt-1">จากเป้าหมายรวม ฿{totalTarget.toLocaleString()}</div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-secondary/50 mt-4">
-                    <div className="h-full rounded-full transition-all duration-1000 bg-emerald-500" style={{ width: `${Math.min((totalSaved / totalTarget) * 100, 100)}%` }} />
+            <Card className="glass-card border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 to-teal-500/5 shadow-sm">
+              <CardContent className="p-4 space-y-2.5">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">เงินออมรวมทั้งหมด</p>
+                    <p className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-3xl">
+                      ฿{totalSaved.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    </p>
                   </div>
-                  <p className="text-xs text-right mt-1 text-emerald-600/80 font-medium">{(totalSaved / totalTarget * 100).toFixed(1)}%</p>
-                </CardContent>
-              </Card>
-            </div>
+                  <div className="text-right text-xs text-muted-foreground tabular-nums">
+                    <p>เป้าหมายรวม ฿{totalTarget.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
+                    <p className="font-semibold text-foreground">
+                      {totalRemaining > 0 ? `เหลืออีก ฿${totalRemaining.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "ครบเป้าหมายแล้ว 🎉"}
+                    </p>
+                  </div>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary/60">
+                  <div className="h-full rounded-full bg-emerald-500 transition-all duration-700" style={{ width: `${totalPct}%` }} />
+                </div>
+                <p className="text-right text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {totalPct.toFixed(1)}%
+                </p>
+              </CardContent>
+            </Card>
           )}
 
           {pots.length === 0 ? (
-            <div className="text-center text-muted-foreground py-16 flex flex-col items-center">
-              <PiggyBank className="h-16 w-16 text-muted-foreground/50 mb-4" />
-              <p>คุณยังไม่ได้สร้างกระปุกออมเงิน เริ่มสร้างเป้าหมายแรกของคุณเลย!</p>
-              <Button className="mt-4 bg-emerald-500 text-white" onClick={() => setOpenNew(true)}>
-                <Plus className="mr-2 h-4 w-4" /> เริ่มต้นออมเงิน
+            <div className="flex flex-col items-center py-16 text-center text-muted-foreground">
+              <PiggyBank className="mb-3 h-14 w-14 text-muted-foreground/50" />
+              <p className="text-sm">ยังไม่มีกระปุกออมเงิน เริ่มสร้างเป้าหมายแรกของคุณได้เลย</p>
+              <Button size="sm" className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setOpenNew(true)}>
+                <Plus className="mr-1.5 h-4 w-4" /> สร้างกระปุกแรก
               </Button>
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 mt-6">
+            <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3">
               {pots.map((p) => {
-                const pct = Math.min((p.savedAmount / p.targetAmount) * 100, 100)
-                const isComplete = p.savedAmount >= p.targetAmount
+                const pct = p.targetAmount > 0 ? Math.min((p.savedAmount / p.targetAmount) * 100, 100) : 0
+                const isComplete = p.targetAmount > 0 && p.savedAmount >= p.targetAmount
+                const remaining = Math.max(0, p.targetAmount - p.savedAmount)
+                const monthlyNeeded = calcMonthlyNeeded(remaining, p.targetDate)
 
                 return (
-                  <Card key={p.id} className="glass-card hover-lift shadow-lg shadow-black/5 group relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-1 h-full" style={{ backgroundColor: p.color }} />
-                    <CardHeader className="pb-2 flex flex-row items-start justify-between">
-                      <div className="flex-1 cursor-pointer" onClick={() => setDrillDownPot(p)}>
-                        <CardTitle className="text-lg flex items-center gap-2 mt-1 transition-colors hover:opacity-80">
-                          {p.name}
-                        </CardTitle>
-                        <p className="text-xs text-muted-foreground mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          ดูประวัติฝากถอน
+                  <Card key={p.id} className="glass-card relative overflow-hidden shadow-sm">
+                    <div className="absolute left-0 top-0 h-full w-1" style={{ backgroundColor: p.color }} />
+                    <CardContent className="space-y-2.5 px-3.5 py-3 pl-4">
+                      {/* Row 1: Name + Amount */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-sm font-bold text-foreground">{p.name}</p>
+                            {isComplete && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground tabular-nums">
+                            เป้า ฿{p.targetAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })} · {pct.toFixed(1)}%
+                            {p.targetDate ? ` · ${new Date(p.targetDate).toLocaleDateString("th-TH", { month: "short", year: "2-digit" })}` : ""}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-base font-bold tabular-nums" style={{ color: p.color }}>
+                          ฿{p.savedAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                         </p>
                       </div>
-                      <div className="flex flex-col items-end gap-1">
-                        <div className="flex gap-1 -mr-2">
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-amber-500" onClick={() => { setEditPot(p); setOpenNew(true); }}>
-                            <Edit2 className="h-3 w-3" />
-                          </Button>
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-red-500" onClick={() => handleDeletePot(p.id)}>
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="flex justify-between items-end mb-2">
-                        <div>
-                           <div className="text-2xl font-bold" style={{ color: p.color }}>฿{p.savedAmount.toLocaleString()}</div>
-                           <div className="text-sm text-muted-foreground">เป้าหมาย ฿{p.targetAmount.toLocaleString()}</div>
-                        </div>
-                        {isComplete && <CheckCircle2 className="h-6 w-6 text-emerald-500 mb-1" />}
+
+                      {/* Progress bar */}
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-secondary/60">
+                        <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, backgroundColor: p.color }} />
                       </div>
 
-                      <div className="h-3 w-full overflow-hidden rounded-full bg-secondary/50 mt-1">
-                        <div className="h-full rounded-full transition-all duration-1000 relative overflow-hidden" style={{ width: `${pct}%`, backgroundColor: p.color }}>
-                           {isComplete && <div className="absolute inset-0 bg-white/20 animate-pulse" />}
-                        </div>
-                      </div>
-                      
-                      <div className="flex justify-between items-center mt-2">
-                         <span className="text-xs font-medium" style={{ color: p.color }}>{pct.toFixed(1)}%</span>
-                         {!isComplete && p.targetDate && (
-                            <span className="text-xs text-muted-foreground flex items-center gap-1">
-                               <Calendar className="h-3 w-3" /> 
-                               {new Date(p.targetDate).toLocaleDateString('th-TH', {month:'short', year:'2-digit'})}
-                            </span>
-                         )}
-                      </div>
+                      {monthlyNeeded !== null && (
+                        <p className="flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums">
+                          <Calendar className="h-3 w-3 shrink-0" />
+                          ควรออมเพิ่มประมาณ <strong className="text-foreground">฿{monthlyNeeded.toLocaleString()}/เดือน</strong>
+                        </p>
+                      )}
 
-                      <div className="grid grid-cols-2 gap-2 mt-4">
-                        <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-2 border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-600 transition-all" onClick={() => { setActivePot(p); setActionType('DEPOSIT'); }}>
-                          <ArrowUpRight className="h-4 w-4" /> ฝากเพิ่ม
-                        </Button>
-                        <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-2 border-rose-500/30 text-rose-600 hover:bg-rose-500/10 hover:text-rose-600 transition-all" onClick={() => { setActivePot(p); setActionType('WITHDRAW'); }}>
-                          <ArrowDownRight className="h-4 w-4" /> ถอนเงิน
-                        </Button>
+                      {/* Row 2: Actions */}
+                      <div className="flex items-center justify-between gap-1.5 border-t border-border/40 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setDrillDownPot(p)}
+                          className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground transition hover:text-foreground"
+                        >
+                          <History className="h-3 w-3" /> ประวัติ
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => { setActivePot(p); setActionType("DEPOSIT"); setLogTransaction(true) }}
+                            className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/12 px-2 py-1 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                          >
+                            <ArrowUpRight className="h-3 w-3" /> ฝาก
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setActivePot(p); setActionType("WITHDRAW"); setLogTransaction(true) }}
+                            className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/12 px-2 py-1 text-[10px] font-semibold text-rose-700 transition hover:bg-rose-500/20 dark:text-rose-300"
+                          >
+                            <ArrowDownRight className="h-3 w-3" /> ถอน
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="แก้ไข"
+                            onClick={() => { setEditPot(p); setOpenNew(true) }}
+                            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-amber-500"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="ลบ"
+                            onClick={() => handleDeletePot(p.id)}
+                            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
@@ -318,82 +391,97 @@ export default function SavingsPage() {
         </>
       )}
 
-      {/* Transaction Action Dialog (Deposit/Withdraw) */}
-      <Dialog open={!!activePot && !!actionType} onOpenChange={(val) => { if (!val) { setActivePot(null); setActionType(null); } }}>
-        <DialogContent className="sm:max-w-[425px] glass-card border-white/10">
+      {/* Deposit / Withdraw Dialog */}
+      <Dialog open={!!activePot && !!actionType} onOpenChange={(val) => { if (!val) { setActivePot(null); setActionType(null) } }}>
+        <DialogContent className="sm:max-w-[425px] glass-card border-border/60">
           <DialogHeader>
-            <DialogTitle className={`flex items-center gap-2 ${actionType === 'DEPOSIT' ? 'text-emerald-500' : 'text-rose-500'}`}>
-              {actionType === 'DEPOSIT' ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />}
-              {actionType === 'DEPOSIT' ? 'ฝากเงินเข้ากระปุก' : 'ถอนเงินจากกระปุก'}
+            <DialogTitle className={`flex items-center gap-2 ${actionType === "DEPOSIT" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+              {actionType === "DEPOSIT" ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />}
+              {actionType === "DEPOSIT" ? "ฝากเงินเข้ากระปุก" : "ถอนเงินจากกระปุก"}
             </DialogTitle>
             <DialogDescription>
               {activePot?.name} (ปัจจุบันมี ฿{activePot?.savedAmount.toLocaleString()})
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleTransactionSubmit} className="space-y-4 pt-4">
-            <div className="space-y-2">
-              <Label>จำนวนเงิน (฿) / Amount</Label>
-              <Input name="amount" type="number" step="0.001" required placeholder="0.00" min="0.001" max={actionType === 'WITHDRAW' ? activePot?.savedAmount : undefined} />
-              {actionType === 'WITHDRAW' && <p className="text-xs text-rose-500">ถอนได้สูงสุด ฿{activePot?.savedAmount.toLocaleString()}</p>}
+          <form onSubmit={handleTransactionSubmit} className="space-y-3 pt-2">
+            <div className="space-y-1.5">
+              <Label>จำนวนเงิน (฿)</Label>
+              <Input name="amount" type="number" step="0.001" required placeholder="0.00" min="0.001" max={actionType === "WITHDRAW" ? activePot?.savedAmount : undefined} />
+              {actionType === "WITHDRAW" && (
+                <p className="text-xs text-rose-500">ถอนได้สูงสุด ฿{activePot?.savedAmount.toLocaleString()}</p>
+              )}
             </div>
-            <div className="space-y-2">
-              <Label>วันที่ / Date</Label>
-              <Input name="date" type="date" required defaultValue={new Date().toISOString().split('T')[0]} />
+            <div className="space-y-1.5">
+              <Label>วันที่</Label>
+              <Input name="date" type="date" required defaultValue={new Date().toISOString().split("T")[0]} />
             </div>
-            <div className="space-y-2">
-              <Label>บันทึกช่วยจำ / Note (Optional)</Label>
-              <Input name="note" placeholder="โบนัสออก, ถอนไปจ่ายค่าโรงแรม..." />
+            <div className="space-y-1.5">
+              <Label>หมายเหตุ (ไม่บังคับ)</Label>
+              <Input name="note" placeholder="เช่น โบนัสออก, ถอนไปจ่ายค่าโรงแรม..." />
             </div>
-            {actionType === 'DEPOSIT' && (
-              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border/50 bg-muted/40 p-3 text-xs">
-                <input
-                  type="checkbox"
-                  checked={logTransaction}
-                  onChange={(e) => setLogTransaction(e.target.checked)}
-                  className="h-4 w-4 accent-emerald-600"
-                />
-                <span>บันทึกลงรายการรายจ่ายเดือนนี้ให้อัตโนมัติด้วย</span>
-              </label>
-            )}
-            <Button type="submit" disabled={formLoading} className={`w-full text-white h-12 rounded-xl shadow-lg mt-4 ${actionType === 'DEPOSIT' ? 'bg-gradient-to-r from-emerald-400 to-emerald-600' : 'bg-gradient-to-r from-rose-400 to-rose-600'}`}>
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border/50 bg-muted/40 p-3 text-xs">
+              <input
+                type="checkbox"
+                checked={logTransaction}
+                onChange={(e) => setLogTransaction(e.target.checked)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              <span>
+                {actionType === "DEPOSIT"
+                  ? "บันทึกลงรายการรายจ่ายเดือนนี้ให้อัตโนมัติด้วย"
+                  : "บันทึกลงรายการรายรับเดือนนี้ให้อัตโนมัติด้วย"}
+              </span>
+            </label>
+            <Button
+              type="submit"
+              disabled={formLoading}
+              className={`h-11 w-full rounded-xl text-white ${actionType === "DEPOSIT" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"}`}
+            >
               {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              ยืนยันการ{actionType === 'DEPOSIT' ? 'ฝาก' : 'ถอน'}
+              ยืนยันการ{actionType === "DEPOSIT" ? "ฝาก" : "ถอน"}
             </Button>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Drill-down Pot Transactions */}
+      {/* Drill-down History Dialog */}
       <Dialog open={!!drillDownPot} onOpenChange={(val) => !val && setDrillDownPot(null)}>
-        <DialogContent className="sm:max-w-[500px] glass-card">
+        <DialogContent className="sm:max-w-[500px] glass-card border-border/60">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Target className="h-5 w-5" style={{ color: drillDownPot?.color }} />
-              ความเคลื่อนไหว: {drillDownPot?.name}
+              ประวัติฝาก-ถอน: {drillDownPot?.name}
             </DialogTitle>
           </DialogHeader>
-          <div className="max-h-[400px] overflow-y-auto pr-2 space-y-3 mt-4">
+          <div className="mt-2 max-h-[380px] space-y-2 overflow-y-auto pr-1">
             {!drillDownPot?.transactions || drillDownPot.transactions.length === 0 ? (
-              <div className="text-center text-muted-foreground p-8 bg-secondary/20 rounded-xl">ยังไม่มีประวัติการฝากถอน</div>
+              <div className="rounded-xl bg-secondary/20 p-6 text-center text-xs text-muted-foreground">
+                ยังไม่มีประวัติการฝากถอน
+              </div>
             ) : (
-              drillDownPot.transactions.map(tx => (
-                <div key={tx.id} className="flex justify-between items-center p-3 rounded-xl bg-background/50 border border-border/50 hover:bg-secondary/20 transition-colors group">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-full ${tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>
-                      {tx.type === 'DEPOSIT' ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
+              drillDownPot.transactions.map((tx) => (
+                <div key={tx.id} className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-background/70 px-3 py-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className={`shrink-0 rounded-full p-1.5 ${tx.type === "DEPOSIT" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-rose-500/15 text-rose-600 dark:text-rose-400"}`}>
+                      {tx.type === "DEPOSIT" ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
                     </div>
-                    <div>
-                      <p className="font-medium">{tx.note || (tx.type === 'DEPOSIT' ? 'ฝากเงิน' : 'ถอนเงิน')}</p>
-                      <p className="text-xs text-muted-foreground">{new Date(tx.date).toLocaleDateString('th-TH')}</p>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">{tx.note || (tx.type === "DEPOSIT" ? "ฝากเงิน" : "ถอนเงิน")}</p>
+                      <p className="text-[11px] text-muted-foreground">{new Date(tx.date).toLocaleDateString("th-TH")}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className={`font-bold ${tx.type === 'DEPOSIT' ? 'text-emerald-500' : 'text-rose-500'}`}>
-                      {tx.type === 'DEPOSIT' ? '+' : '-'}฿{tx.amount.toLocaleString()}
-                    </div>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-red-500 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" onClick={() => handleDeleteTx(tx.id)}>
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className={`font-bold tabular-nums ${tx.type === "DEPOSIT" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                      {tx.type === "DEPOSIT" ? "+" : "-"}฿{tx.amount.toLocaleString()}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="ลบประวัติ"
+                      onClick={() => handleDeleteTx(tx.id)}
+                      className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               ))
