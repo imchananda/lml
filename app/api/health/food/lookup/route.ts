@@ -5,7 +5,7 @@ import { generateText } from "ai"
 
 export const dynamic = "force-dynamic"
 
-export type LookupFoodResult = {
+type LookupFoodResult = {
   name: string
   calories: number
   proteinG: number | null
